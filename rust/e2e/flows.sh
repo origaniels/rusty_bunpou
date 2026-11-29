@@ -5,6 +5,7 @@
 #     Check is tapped right away or after confirming with the keyboard's Enter (needs the
 #     Japanese QWERTY layout in the emulator's Gboard; skipped otherwise);
 #  3. the keyboard closed with Back comes back when the sentence is tapped;
+#  4. the thinking time logged with an answer leaves out time with the screen off;
 #   ./e2e/flows.sh [apk]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -131,5 +132,22 @@ $A shell input text qqq; sleep 0.5
 [[ "$(cmd texts)" == *"Text:っっq "* ]] || fail "what is typed (qqq, shown as っっq in the blank) doesn't reach the field: $(cmd texts | cut -c1-300)"
 ok "keyboard back after a tap on the sentence, typing goes to the field"
 audit "quiz, keyboard reopened"
+
+echo "== 4. thinking time stops while the screen is off"
+push_progress "$WORK/p.json"; start_app
+tap_label "Start reviews"; wait_ev '^screen=2'; sleep 1
+hide_keyboard
+sleep 3                                   # thinking...
+$A shell input keyevent KEYCODE_SLEEP; sleep 1
+wait_ev '^paused' 5
+sleep 20                                  # screen off: not thinking time
+$A shell input keyevent KEYCODE_WAKEUP; sleep 1; $A shell wm dismiss-keyguard; sleep 2
+wait_ev '^resumed' 10
+tap_label "Answer here"; sleep 1
+$A shell input text xx; tap_label Check; wait_ev '^verdict=Wrong'
+tap_label Next; sleep 1
+ms=$($A shell cat $DATA/progress.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["log"][-1]["ms"])')
+(( ms > 3000 && ms < 24000 ))   # counting the screen-off time would give 27 s or more || fail "thinking time $ms ms: the 20 s with the screen off should not count"
+ok "thinking time $ms ms: the 20 s with the screen off left out"
 
 echo "PASS: flows ($AUDITS layout audits)"
