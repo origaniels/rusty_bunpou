@@ -48,11 +48,11 @@ impl Platform for Recorder {
     fn download_state(&self) -> String {
         self.1.download.borrow().clone()
     }
-    fn schedule_reminder(&self, at_ms: i64, count: usize, _text: &str, _channel: &str) {
-        self.0.borrow_mut().push(format!("schedule {at_ms} {count}"));
+    fn schedule_reminder(&self, kind: Reminder, at_ms: i64, count: usize, text: &str, _channel: &str) {
+        self.0.borrow_mut().push(format!("schedule {} {at_ms} {count} {text}", kind.as_str()));
     }
-    fn cancel_reminder(&self) {
-        self.0.borrow_mut().push("cancel".into());
+    fn cancel_reminder(&self, kind: Reminder) {
+        self.0.borrow_mut().push(format!("cancel {}", kind.as_str()));
     }
     fn request_notification_permission(&self) {
         self.0.borrow_mut().push("permission".into());
@@ -76,6 +76,12 @@ impl Platform for Recorder {
 impl Recorder {
     fn last(&self) -> String {
         self.0.borrow().last().cloned().unwrap_or_default()
+    }
+    /// The last call about the `kind` reminder ("grammar" or "words"): "schedule <kind> <at>
+    /// <count> <text>" or "cancel <kind>".
+    fn reminder(&self, kind: &str) -> String {
+        let (s, c) = (format!("schedule {kind} "), format!("cancel {kind}"));
+        self.0.borrow().iter().rev().find(|x| x.starts_with(&s) || **x == c).cloned().unwrap_or_default()
     }
     fn clear(&self) {
         self.0.borrow_mut().clear();
@@ -245,7 +251,8 @@ fn full_lesson_then_home_counts() {
     assert_eq!(h.reviews_24h, 5);
     assert!(h.next_due.contains("h"), "next review in hours: {}", h.next_due);
     assert_eq!(t.app.state.borrow().progress.cards.len(), 5);
-    assert!(t.rec.last().starts_with("schedule"), "reminder armed: {:?}", t.rec.0.borrow());
+    assert!(t.rec.reminder("grammar").starts_with("schedule"), "reminder armed: {:?}", t.rec.0.borrow());
+    assert_eq!(t.rec.reminder("words"), "cancel words", "no word learned: no word reminder");
 }
 
 #[test]
@@ -569,10 +576,10 @@ fn settings_toggles_persist_and_control_reminders() {
     assert_eq!(t.screen(), SCREEN_SETTINGS);
     t.rec.clear();
     t.app.ui.invoke_set_notifications(false);
-    assert_eq!(t.rec.last(), "cancel");
+    assert_eq!(t.rec.reminder("grammar"), "cancel grammar");
     t.app.ui.invoke_set_notifications(true);
     let calls = t.rec.0.borrow().clone();
-    assert!(calls.contains(&"permission".to_string()) && calls.last().unwrap().starts_with("schedule"), "{calls:?}");
+    assert!(calls.contains(&"permission".to_string()) && t.rec.reminder("grammar").starts_with("schedule"), "{calls:?}");
     t.app.ui.invoke_set_furigana(false);
     t.app.ui.invoke_set_batch(3);
     t.app.ui.invoke_set_retention(2);
@@ -601,7 +608,7 @@ fn reset_point_and_reset_all() {
     t.rec.clear();
     t.app.ui.invoke_reset_all();
     assert_eq!(t.app.ui.get_home().learned, 0);
-    assert_eq!(t.rec.last(), "cancel", "nothing left to remind about");
+    assert_eq!((t.rec.reminder("grammar"), t.rec.reminder("words")), ("cancel grammar".into(), "cancel words".into()), "nothing left to remind about");
 }
 
 /// The whole SRS cycle through the UI, travelling in time between sessions:
@@ -670,7 +677,7 @@ fn resume_refreshes_due_counts() {
     t.rec.clear();
     on_resume();
     assert_eq!(t.app.ui.get_home().due, 5, "counts refresh when the app comes back");
-    assert!(t.rec.last().starts_with("schedule"), "reminder re-armed: {:?}", t.rec.0.borrow());
+    assert!(t.rec.reminder("grammar").starts_with("schedule"), "reminder re-armed: {:?}", t.rec.0.borrow());
     clock::reset();
 }
 
@@ -824,9 +831,11 @@ fn switching_to_french_translates_the_ui_and_is_remembered() {
 #[test]
 fn reminder_text_and_relative_times_in_french() {
     use bunpo_core::i18n::Lang;
-    assert_eq!(reminder_text(Lang::Fr, 1), "1 révision de grammaire vous attend");
-    assert_eq!(reminder_text(Lang::Fr, 3), "3 révisions de grammaire vous attendent");
-    assert_eq!(reminder_text(Lang::En, 3), "3 grammar reviews are waiting");
+    assert_eq!(reminder_text(Reminder::Grammar, Lang::Fr, 1), "1 révision de grammaire vous attend");
+    assert_eq!(reminder_text(Reminder::Grammar, Lang::Fr, 3), "3 révisions de grammaire vous attendent");
+    assert_eq!(reminder_text(Reminder::Grammar, Lang::En, 3), "3 grammar reviews are waiting");
+    assert_eq!(reminder_text(Reminder::Words, Lang::En, 1), "1 word review is waiting");
+    assert_eq!(reminder_text(Reminder::Words, Lang::Fr, 2), "2 révisions de vocabulaire vous attendent");
     let h = 3_600_000;
     assert_eq!(rel_time(Lang::Fr, 3 * h + 5 * 60_000, 0), "dans 3 h 5 min");
     assert_eq!(rel_time(Lang::Fr, 72 * h, 0), "dans 3 jours");
@@ -2221,16 +2230,16 @@ fn word_reviews_grade_the_cards_due() {
 }
 
 #[test]
-fn the_reminder_counts_word_reviews_too() {
+fn word_reviews_have_a_reminder_of_their_own() {
     let t = setup();
     t.read_word_lesson();
     for _ in 0..20 {
         t.grade_word("Good");
     }
-    let schedules: Vec<String> = t.rec.0.borrow().iter().filter(|c| c.starts_with("schedule")).cloned().collect();
-    assert!(schedules.last().unwrap().ends_with(" 20"), "{schedules:?}");
+    let r = t.rec.reminder("words");
+    assert!(r.starts_with("schedule words ") && r.ends_with(" 20 20 word reviews are waiting"), "{r}");
+    assert_eq!(t.rec.reminder("grammar"), "cancel grammar", "no grammar learned");
 }
-
 #[test]
 fn words_follow_the_daily_goal_and_the_start_level() {
     let mut p = Progress::in_memory();
@@ -2492,17 +2501,29 @@ fn word_reviews_in_french() {
 }
 
 #[test]
-fn one_reminder_counts_grammar_and_word_reviews_together() {
+fn grammar_and_word_reminders_count_and_turn_off_separately() {
     let t = setup();
     t.learn_lesson();
     t.read_word_lesson();
     for _ in 0..20 {
         t.grade_word("Good");
     }
-    let last = t.rec.0.borrow().iter().filter(|c| c.starts_with("schedule")).last().cloned().unwrap();
-    assert!(last.ends_with(" 25"), "5 points + 20 word cards: {last}");
+    // one notification each, with its own count (not 25 grammar reviews)
+    assert!(t.rec.reminder("grammar").ends_with(" 5 5 grammar reviews are waiting"), "{}", t.rec.reminder("grammar"));
+    assert!(t.rec.reminder("words").ends_with(" 20 20 word reviews are waiting"), "{}", t.rec.reminder("words"));
+    t.app.ui.invoke_set_word_notifications(false);
+    assert_eq!(t.rec.reminder("words"), "cancel words");
+    assert!(t.rec.reminder("grammar").starts_with("schedule grammar"), "the grammar one stays");
+    assert!(!t.app.state.borrow().progress.settings.word_notifications);
+    t.app.ui.invoke_set_notifications(false);
+    assert_eq!(t.rec.reminder("grammar"), "cancel grammar");
+    t.app.ui.invoke_set_word_notifications(true);
+    assert!(t.rec.reminder("words").starts_with("schedule words"));
+    assert_eq!(t.rec.reminder("grammar"), "cancel grammar", "still off");
+    t.app.ui.invoke_go_home();
+    t.press("Settings");
+    assert!(t.exists("Remind me when grammar reviews are due") && t.exists("Remind me when word reviews are due"));
 }
-
 #[test]
 fn the_word_goal_is_saved_with_the_settings() {
     let dir = tmp_dir("vocab-goal");

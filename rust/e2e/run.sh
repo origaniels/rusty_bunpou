@@ -128,14 +128,14 @@ tap_label "$(L 'Grammar list')"; wait_ev '^screen=3'
 audit "grammar list"
 shot grammar
 $A shell input keyevent 4; wait_ev '^screen=0 back'
-rem=$(last_ev '^reminder'); [[ "$rem" == *"count=3"* ]] || fail "reminder not scheduled: $rem"; ok "$rem"
+rem=$(last_ev '^reminder grammar'); [[ "$rem" == *"count=3"* ]] || fail "reminder not scheduled: $rem"; ok "$rem"
 $A shell dumpsys alarm | grep -q "$PKG" || fail "no alarm registered"; ok "alarm registered with AlarmManager"
 
 # Follow the app's own reminders: jump to each reminder time, expect the notification, open the
 # app, do the reviews. Gaps between reviews must grow as points move through the SRS levels.
 gaps=()
 for cycle in 1 2 3 4 5; do
-  rem=$(last_ev '^reminder'); at=$(sed 's/.*at=\([0-9]*\).*/\1/' <<<"$rem"); count=$(sed 's/.*count=\([0-9]*\).*/\1/' <<<"$rem")
+  rem=$(last_ev '^reminder grammar'); at=$(sed 's/.*at=\([0-9]*\).*/\1/' <<<"$rem"); count=$(sed 's/.*count=\([0-9]*\).*/\1/' <<<"$rem")
   dev_ms=$(( ($(date +%s) + OFFSET) * 1000 ))
   gap=$(( (at - dev_ms) / 1000 ))
   gaps+=("$gap")
