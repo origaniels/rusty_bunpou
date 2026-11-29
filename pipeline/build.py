@@ -380,16 +380,82 @@ def dictionary_words(ts):
     return out
 
 
-def to_sentence(sid, a, b, h, cands, toks):
+# verb endings that make a new verb of the one before (食べ + すぎる, 呼ば + れる): when they are
+# not what the point is about, the hint gives that whole verb, not the first one alone
+VERB_MAKERS = {"せる", "させる", "れる", "られる"}
+# humble お〜できる / お〜する / お〜いたす: the お goes in the blank with the rest
+HUMBLE = {"出来る", "為る", "致す"}
+# endings that are the point itself, even where few of its sentences have them
+OWNED = {
+    "potential": {"られる", "れる"}, "passive": {"られる", "れる"},
+    "causative": {"せる", "させる"}, "causative_passive": {"せる", "させる", "られる", "れる"},
+    "sasete_kudasai": {"せる", "させる"}, "sugiru": {"過ぎる"}, "eru": {"得る"}, "kaneru": {"兼ねる"},
+}
+
+
+def verb_chain(ts, h, b):
+    """Index past the verb that starts at `h`: the endings that make a new verb of it (see
+    VERB_MAKERS; also 動詞 非自立可能 right after a verb stem, like すぎる, 出す, 始める), up to `b`."""
+    i = h + 1
+    while i < b:
+        t, prev = ts[i], ts[i - 1]
+        if ((t.p1 == "動詞" and t.p2 == "非自立可能" and prev.p1 in ("動詞", "助動詞", "接尾辞"))
+                or (t.p1 == "接尾辞" and t.p2 == "動詞的") or t.lemma in VERB_MAKERS):
+            i += 1
+        else:
+            break
+    return i
+
+
+def point_endings(pid, chosen, toks):
+    """Verb endings that belong to the point: in its own list, or right after the verb in at
+    least half of its sentences (〜始める, 〜出す: the point is about them)."""
+    firsts = collections.Counter()
+    n = 0
+    for sid, a, b, h, *_ in chosen:
+        if h is None:
+            continue
+        n += 1
+        if verb_chain(toks[sid], h, b) > h + 1:
+            firsts[toks[sid][h + 1].lemma] += 1
+    return OWNED.get(pid, set()) | {lem for lem, k in firsts.items() if k * 2 >= n}
+
+
+def hint_verb(ts, a, b, h, owned):
+    """(dictionary form, its reading, start of the blank) for the hint at `h`: the verb with the
+    endings that make a new verb of it, unless they are the point's (`owned`)."""
+    end = h + 1
+    for i in range(h + 1, verb_chain(ts, h, b)):
+        if ts[i].lemma in owned:
+            break
+        end = i + 1
+    last = ts[end - 1]
+    base, base_kana = last.base, last.base_kana
+    # UniDic gives classical dictionary forms for some verbs (信じる → 信ずる)
+    if base.endswith("ずる") and last.s.endswith("じ"):
+        base, base_kana = base[:-2] + "じる", base_kana[:-2] + "じる"
+    stem = ts[h:end - 1]
+    if stem and last.lemma in HUMBLE and a == h and h > 0 and ts[h - 1].p1 == "接頭辞" and ts[h - 1].s in ("お", "ご", "御"):
+        stem, a = ts[h - 1:end - 1], h - 1
+    if stem and last.lemma in HUMBLE and stem[0].p1 != "接頭辞":
+        return None  # 話しできる alone isn't a word: the お is outside the blank
+    return "".join(t.s for t in stem) + base, "".join(t.kana for t in stem) + base_kana, a
+
+
+def to_sentence(sid, a, b, h, cands, toks, owned=frozenset()):
     ts = toks[sid]
-    span = ts[a:b]
     hint = None
+    if h is not None and h >= a:
+        got = hint_verb(ts, a, b, h, owned)
+        if got:
+            base, base_kana, a = got
+    span = ts[a:b]
     if h is not None:
         ht = ts[h]
-        base, base_kana = ht.base, ht.base_kana
-        # UniDic gives classical dictionary forms for some verbs (信じる → 信ずる)
-        if base.endswith("ずる") and ht.s.endswith("じ"):
-            base, base_kana = base[:-2] + "じる", base_kana[:-2] + "じる"
+        if h < a or not got:
+            base, base_kana = ht.base, ht.base_kana
+            if base.endswith("ずる") and ht.s.endswith("じ"):
+                base, base_kana = base[:-2] + "じる", base_kana[:-2] + "じる"
         hint = base
         if has_kanji(base):
             hint += f"（{base_kana}）"
@@ -450,7 +516,8 @@ def main():
             continue
         for c in chosen:
             used_global[c[0]] += 1
-        sents = [to_sentence(sid, a, b, h, cands, toks) for sid, a, b, h, _ in chosen]
+        owned = point_endings(p["id"], chosen, toks)
+        sents = [to_sentence(sid, a, b, h, cands, toks, owned) for sid, a, b, h, _ in chosen]
         for (sid, a, b, _, _), sent in zip(chosen, sents):
             kana = next((x for x in sent["answers"] if not has_kanji(x)), None)
             if kana and p["id"] in NUANCE:

@@ -280,3 +280,53 @@ def test_more_alternatives_and_their_context_rules():
     assert alts("gurai", "どのくらいバスを待っているんですか。", "くらい") == [], "どのほど is wrong"
     assert alts("gurai", "そこへ着くのにどれぐらいかかりますか。", "ぐらい") == ["ほど"], "どれほど is fine"
     assert alts("ni_shitagatte", "お父さんに従いなさい。", "に従い", "にしたがい") == [], "obey"
+
+
+# --- the verb given as a hint is the one in the answer, endings that make a new verb included
+import json  # noqa: E402
+
+import build  # noqa: E402
+
+ALL = {p["id"]: p for p in build.all_points()}
+
+
+def hint_for(pid, sentence):
+    toks = tokenize(sentence)
+    (a, b, h), = ALL[pid]["match"](toks)
+    word, _, a2 = build.hint_verb(toks, a, b, h, build.OWNED.get(pid, set()))
+    return word, "".join(t.s for t in toks[a2:b])
+
+
+@pytest.mark.parametrize("pid, sentence, hint, blank", [
+    # the user's case: 食べる was given for 食べすぎない限り
+    ("nai_kagiri", "食べすぎないかぎり、何を食べてもかまわない。", "食べすぎる", "食べすぎないかぎり"),
+    ("tara", "名前が呼ばれたら返事をしろ。", "呼ばれる", "呼ばれたら"),
+    ("sou_look", "雨が降り出しそうだ。", "降り出す", "降り出しそう"),
+    ("zu_ni", "彼女は両親に知らせずに結婚した。", "知らせる", "知らせずに"),
+    # the ending is what the point is about: the plain verb
+    ("sugiru", "昨日は食べ過ぎた。", "食べる", "食べ過ぎた"),
+    ("passive", "私は祖母に育てられた。", "育てる", "育てられた"),
+    ("causative", "母は弟に野菜を食べさせた。", "食べる", "食べさせた"),
+    # humble お〜できる: the お goes in the blank, 話しできる alone isn't a word
+    ("te_yokatta", "昨日はお会いできてよかったです。", "お会いできる", "お会いできてよかった"),
+])
+def test_hint_is_the_verb_of_the_answer(pid, sentence, hint, blank):
+    assert hint_for(pid, sentence) == (hint, blank)
+
+
+def test_built_hints_match_their_answers():
+    """Every hint in the built content: the verb the blank starts with, with its endings (see
+    test_hint_is_the_verb_of_the_answer), as the pipeline computes it now."""
+    content = json.loads((Path(__file__).resolve().parents[2] / "data/build/content.json").read_text())
+    bad = []
+    for p in content["points"]:
+        for s in p["sentences"]:
+            hint = (s.get("hint") or "").split(" · ")[0].split("（")[0]
+            a, b = s["cloze"]
+            blank = s["ja"][a:b]
+            for ending in ("すぎ", "過ぎ", "出し", "始め", "終わ", "続け"):
+                stem = blank.split(ending)[0]
+                if hint and ending in blank and p["id"] not in ("sugiru", "dasu", "hajimeru", "owaru", "tsuzukeru") \
+                        and stem and hint.startswith(stem) and not hint.startswith(stem + ending[0]):
+                    bad.append((p["id"], s["ja"], hint))
+    assert not bad, bad
