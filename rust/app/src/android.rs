@@ -68,16 +68,18 @@ impl AndroidPlatform {
 }
 
 impl Platform for AndroidPlatform {
-    fn schedule_reminder(&self, at_ms: i64, count: usize, text: &str, channel: &str) {
+    fn schedule_reminder(&self, kind: crate::Reminder, at_ms: i64, count: usize, text: &str, channel: &str) {
         self.with_reminder(|env, act, cls| {
+            let kind = env.new_string(kind.as_str())?;
             let text = env.new_string(text)?;
             let channel = env.new_string(channel)?;
             env.call_static_method(
                 cls,
                 "schedule",
-                "(Landroid/content/Context;JILjava/lang/String;Ljava/lang/String;)V",
+                "(Landroid/content/Context;Ljava/lang/String;JILjava/lang/String;Ljava/lang/String;)V",
                 &[
                     JValue::Object(act),
+                    JValue::Object(&kind),
                     JValue::Long(at_ms),
                     JValue::Int(count as i32),
                     JValue::Object(&text),
@@ -88,9 +90,16 @@ impl Platform for AndroidPlatform {
         });
     }
 
-    fn cancel_reminder(&self) {
+    fn cancel_reminder(&self, kind: crate::Reminder) {
         self.with_reminder(|env, act, cls| {
-            env.call_static_method(cls, "cancel", "(Landroid/content/Context;)V", &[JValue::Object(act)]).map(|_| ())
+            let kind = env.new_string(kind.as_str())?;
+            env.call_static_method(
+                cls,
+                "cancel",
+                "(Landroid/content/Context;Ljava/lang/String;)V",
+                &[JValue::Object(act), JValue::Object(&kind)],
+            )
+            .map(|_| ())
         });
     }
 

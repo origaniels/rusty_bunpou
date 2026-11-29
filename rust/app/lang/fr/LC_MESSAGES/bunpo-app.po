@@ -141,8 +141,11 @@ msgstr "Afficher la traduction avant de répondre"
 msgid "Convert romaji to kana"
 msgstr "Convertir les romaji en kana"
 
-msgid "Remind me when reviews are due"
-msgstr "Me prévenir quand des révisions sont prêtes"
+msgid "Remind me when grammar reviews are due"
+msgstr "Me prévenir quand des révisions de grammaire sont prêtes"
+
+msgid "Remind me when word reviews are due"
+msgstr "Me prévenir quand des révisions de vocabulaire sont prêtes"
 
 msgid "Vibrate when an answer is checked"
 msgstr "Vibrer à la vérification d'une réponse"

@@ -748,6 +748,7 @@ export component AppWindow inherits Window {
     in property <bool> english: true;
     in property <bool> romaji: true;
     in property <bool> notifications: true;
+    in property <bool> word-notifications: true;
     in property <bool> haptics: true;
     in property <int> batch-size: 5;
     in property <int> day-start: 0;
@@ -825,6 +826,7 @@ export component AppWindow inherits Window {
     callback set-english(bool);
     callback set-romaji(bool);
     callback set-notifications(bool);
+    callback set-word-notifications(bool);
     callback set-haptics(bool);
     callback set-batch(int);
     callback set-day-start(int);
@@ -1504,7 +1506,8 @@ export component AppWindow inherits Window {
                     ToggleRow { text: @tr("Furigana (readings above kanji)"); checked: root.furigana; toggled(v) => { root.set-furigana(v); } }
                     ToggleRow { text: @tr("Show the translation before answering"); checked: root.english; toggled(v) => { root.set-english(v); } }
                     ToggleRow { text: @tr("Convert romaji to kana"); checked: root.romaji; toggled(v) => { root.set-romaji(v); } }
-                    ToggleRow { text: @tr("Remind me when reviews are due"); checked: root.notifications; toggled(v) => { root.set-notifications(v); } }
+                    ToggleRow { text: @tr("Remind me when grammar reviews are due"); checked: root.notifications; toggled(v) => { root.set-notifications(v); } }
+                    ToggleRow { text: @tr("Remind me when word reviews are due"); checked: root.word-notifications; toggled(v) => { root.set-word-notifications(v); } }
                     ToggleRow { text: @tr("Vibrate when an answer is checked"); checked: root.haptics; toggled(v) => { root.set-haptics(v); } }
                     Text { text: @tr("Daily goal (new points per day)"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
                     Segmented {

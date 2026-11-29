@@ -79,8 +79,10 @@ const LEVELS: [&str; 5] = ["Beginner", "Adept", "Seasoned", "Expert", "Mastered"
 pub trait Platform {
     /// Arm (or replace) the review reminder; `text` is the notification text (already translated:
     /// the notification is shown by the OS while the app may not be running).
-    fn schedule_reminder(&self, at_ms: i64, count: usize, text: &str, channel: &str);
-    fn cancel_reminder(&self);
+    /// Arm the `kind` reminder (grammar or words: each its own notification) for `count`
+    /// reviews due at `at_ms`.
+    fn schedule_reminder(&self, kind: Reminder, at_ms: i64, count: usize, text: &str, channel: &str);
+    fn cancel_reminder(&self, kind: Reminder);
     /// Remove a reminder notification that is currently shown.
     fn dismiss_reminder(&self) {}
     fn request_notification_permission(&self) {}
@@ -142,8 +144,8 @@ const UPDATE_TIMEOUT_MS: i64 = 30_000;
 /// Desktop/test platform: does nothing.
 pub struct NoPlatform;
 impl Platform for NoPlatform {
-    fn schedule_reminder(&self, _: i64, _: usize, _: &str, _: &str) {}
-    fn cancel_reminder(&self) {}
+    fn schedule_reminder(&self, _: Reminder, _: i64, _: usize, _: &str, _: &str) {}
+    fn cancel_reminder(&self, _: Reminder) {}
 }
 
 /// Structured event log (logcat on Android, stderr elsewhere) used by the emulator e2e tests.
@@ -308,12 +310,33 @@ pub fn rel_time(lang: Lang, due: i64, now: i64) -> String {
 }
 
 /// Text of the review reminder notification.
-pub fn reminder_text(lang: Lang, count: usize) -> String {
-    match (lang, count) {
-        (Lang::En, 1) => "1 grammar review is waiting".into(),
-        (Lang::En, n) => format!("{n} grammar reviews are waiting"),
-        (Lang::Fr, 1) => "1 révision de grammaire vous attend".into(),
-        (Lang::Fr, n) => format!("{n} révisions de grammaire vous attendent"),
+/// The two review reminders: grammar points and word cards, each with its own setting and
+/// notification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reminder {
+    Grammar,
+    Words,
+}
+
+impl Reminder {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Reminder::Grammar => "grammar",
+            Reminder::Words => "words",
+        }
+    }
+}
+
+pub fn reminder_text(kind: Reminder, lang: Lang, count: usize) -> String {
+    match (kind, lang, count) {
+        (Reminder::Grammar, Lang::En, 1) => "1 grammar review is waiting".into(),
+        (Reminder::Grammar, Lang::En, n) => format!("{n} grammar reviews are waiting"),
+        (Reminder::Grammar, Lang::Fr, 1) => "1 révision de grammaire vous attend".into(),
+        (Reminder::Grammar, Lang::Fr, n) => format!("{n} révisions de grammaire vous attendent"),
+        (Reminder::Words, Lang::En, 1) => "1 word review is waiting".into(),
+        (Reminder::Words, Lang::En, n) => format!("{n} word reviews are waiting"),
+        (Reminder::Words, Lang::Fr, 1) => "1 révision de vocabulaire vous attend".into(),
+        (Reminder::Words, Lang::Fr, n) => format!("{n} révisions de vocabulaire vous attendent"),
     }
 }
 
@@ -959,6 +982,7 @@ fn refresh_settings(ui: &AppWindow, st: &State) {
     ui.set_english(s.english);
     ui.set_romaji(s.romaji);
     ui.set_notifications(s.notifications);
+    ui.set_word_notifications(s.word_notifications);
     ui.set_haptics(s.haptics);
     ui.set_batch_size(s.batch_size as i32);
     ui.set_day_start(s.day_start as i32);
@@ -1166,19 +1190,23 @@ fn show(ui: &AppWindow, st: &mut State, screen: i32) {
 }
 
 /// Re-arm (or cancel) the review reminder after any change to progress or settings.
+/// Arm (or cancel) both review reminders: grammar points and word cards separately, each if its
+/// setting is on.
 fn sync_reminder(platform: &dyn Platform, progress: &Progress) {
-    if !progress.settings.notifications {
-        platform.cancel_reminder();
-        return;
-    }
-    match next_reminder(progress.cards.values().chain(progress.vocab.values()), now_ms()) {
-        Some((at, count)) => {
-            event(&format!("reminder at={at} count={count}"));
-            let lang = progress.settings.lang();
-            let channel = if lang == Lang::Fr { "Rappels de révision" } else { "Review reminders" };
-            platform.schedule_reminder(at, count, &reminder_text(lang, count), channel)
+    let s = &progress.settings;
+    let lang = s.lang();
+    let fr = lang == Lang::Fr;
+    for (kind, on, cards, channel) in [
+        (Reminder::Grammar, s.notifications, &progress.cards, if fr { "Révisions de grammaire" } else { "Grammar reviews" }),
+        (Reminder::Words, s.word_notifications, &progress.vocab, if fr { "Révisions de vocabulaire" } else { "Word reviews" }),
+    ] {
+        match next_reminder(cards.values(), now_ms()).filter(|_| on) {
+            Some((at, count)) => {
+                event(&format!("reminder {} at={at} count={count}", kind.as_str()));
+                platform.schedule_reminder(kind, at, count, &reminder_text(kind, lang, count), channel)
+            }
+            None => platform.cancel_reminder(kind),
         }
-        None => platform.cancel_reminder(),
     }
 }
 
@@ -1676,6 +1704,15 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
             }
         });
     }
+    {
+        let p = platform.clone();
+        setting!(on_set_word_notifications, bool, |s, v| {
+            s.word_notifications = v;
+            if v {
+                p.request_notification_permission();
+            }
+        });
+    }
 
     setting!(on_set_haptics, bool, |s, v| s.haptics = v);
 
@@ -1910,7 +1947,7 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
         sync_reminder(&*platform, &s.progress);
     }
     platform.dismiss_reminder();
-    if st.borrow().progress.settings.notifications {
+    if st.borrow().progress.settings.notifications || st.borrow().progress.settings.word_notifications {
         platform.request_notification_permission();
     }
 

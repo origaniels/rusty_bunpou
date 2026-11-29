@@ -54,8 +54,10 @@ pub struct Settings {
     pub romaji: bool,
     pub batch_size: u32,
     pub retention: f64,
-    /// Remind (Android notification) when reviews become due.
+    /// Remind (Android notification) when grammar reviews become due.
     pub notifications: bool,
+    /// The same for word reviews (a notification of their own).
+    pub word_notifications: bool,
     /// JLPT level new lessons start at ("N5" … "N1"); lower levels are skipped, not marked known.
     pub start_level: String,
     /// Language of the app, translations and explanations: "en" or "fr".
@@ -79,7 +81,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { furigana: true, english: true, romaji: true, batch_size: 5, retention: 0.9, notifications: true, start_level: "N5".into(), language: "en".into(), haptics: true, day_start: 0, check_updates: None, vocab_goal: 10 }
+        Settings { furigana: true, english: true, romaji: true, batch_size: 5, retention: 0.9, notifications: true, word_notifications: true, start_level: "N5".into(), language: "en".into(), haptics: true, day_start: 0, check_updates: None, vocab_goal: 10 }
     }
 }
 
