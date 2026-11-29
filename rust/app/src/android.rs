@@ -247,9 +247,16 @@ pub fn main(app: AndroidApp) {
     let platform = Rc::new(AndroidPlatform { app: app.clone() });
     slint::android::init_with_event_listener(app, |ev| {
         use slint::android::android_activity::{MainEvent, PollEvent};
-        if let PollEvent::Main(MainEvent::Resume { .. }) = ev {
+        match ev {
             // runs after the current event is processed, on the UI thread
-            let _ = slint::invoke_from_event_loop(crate::on_resume);
+            PollEvent::Main(MainEvent::Resume { .. }) => {
+                let _ = slint::invoke_from_event_loop(crate::on_resume);
+            }
+            // screen off, another app on top: the thinking time stops
+            PollEvent::Main(MainEvent::Pause) => {
+                let _ = slint::invoke_from_event_loop(crate::on_pause);
+            }
+            _ => {}
         }
     })
     .expect("slint android init");

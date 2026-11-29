@@ -159,6 +159,53 @@ pub fn event(msg: &str) {
 thread_local! {
     /// Called when the app comes back to the foreground (Android resume).
     static RESUME_HOOK: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+    /// Called when the app goes to the background (screen off, another app: Android pause).
+    static PAUSE_HOOK: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// The app goes to the background: the thinking time of the card on screen stops.
+pub fn on_pause() {
+    PAUSE_HOOK.with(|h| {
+        if let Some(f) = &*h.borrow() {
+            f()
+        }
+    });
+}
+
+/// Pause or resume the thinking time of the quiz and flashcards in progress.
+fn pause_clocks(st: &mut State, pause: bool) {
+    if let Some(s) = st.session.as_mut() {
+        if pause { s.pause_clock() } else { s.resume_clock() }
+    }
+    if let Some(s) = st.vocab_session.as_mut() {
+        if pause { s.timer.pause(now_ms()) } else { s.timer.resume(now_ms()) }
+    }
+}
+
+/// Reviews in progress grow with the cards that became due since they started (see
+/// `Session::add_due`). Returns whether something was added.
+fn grow_sessions(ui: &AppWindow, content: &Content, st: &mut State) -> bool {
+    let now = now_ms();
+    let mut grown = false;
+    if let Some(s) = st.session.as_mut() {
+        let n = s.add_due(content, &st.progress, now);
+        if n > 0 {
+            event(&format!("reviews grew by {n}"));
+            grown = true;
+            save_session(st);
+            refresh_quiz(ui, content, st);
+        }
+    }
+    let due = st.vocab.due_cards(&st.progress, now);
+    if let Some(s) = st.vocab_session.as_mut() {
+        let n = s.add_due(due);
+        if n > 0 {
+            event(&format!("word reviews grew by {n}"));
+            grown = true;
+            refresh_vocab_quiz(ui, st);
+        }
+    }
+    grown
 }
 
 /// Refresh time-dependent data (due counts) after the app was in the background.
@@ -222,6 +269,22 @@ pub struct App {
     pub content: Rc<Content>,
     _timer: slint::Timer,
     _update_timer: slint::Timer,
+}
+
+/// How often due counts are refreshed and reviews in progress grow.
+pub const TICK_SECS: u64 = 30;
+
+/// What the app does every [`TICK_SECS`]: due counts, and reviews growing with new due cards.
+fn tick(ui: &AppWindow, content: &Content, st: &mut State) {
+    grow_sessions(ui, content, st);
+    refresh_home(ui, content, st);
+}
+
+impl App {
+    /// Run the periodic work now (tests: after moving the clock).
+    pub fn tick(&self) {
+        tick(&self.ui, &self.content, &mut self.state.borrow_mut());
+    }
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
@@ -411,15 +474,7 @@ fn point_data(content: &Content, st: &State, id: &str) -> PointData {
     }
 }
 
-pub fn due_ids(content: &Content, progress: &Progress, now: i64) -> Vec<String> {
-    let mut v: Vec<(i64, String)> = content
-        .points
-        .iter()
-        .filter_map(|p| progress.cards.get(&p.id).filter(|c| c.state > 0 && c.due <= now).map(|c| (c.due, p.id.clone())))
-        .collect();
-    v.sort();
-    v.into_iter().map(|(_, id)| id).collect()
-}
+pub use bunpo_core::session::due_ids;
 
 /// Points first learned today (local time, the day starting at the chosen hour): counted against
 /// the daily goal.
@@ -1421,6 +1476,8 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
             Some(mut s) if s.resumable(&c) => {
                 let lesson = s.lesson;
                 s.start_clock();
+                // what became due while the reviews were paused joins them
+                s.add_due(&c, &st.progress, now_ms());
                 st.session = Some(s);
                 st.stack.clear();
                 st.stack.push(SCREEN_HOME);
@@ -1769,7 +1826,7 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
     }));
     ui.on_vocab_reveal(cb!(|ui, c, st| {
         if let Some(s) = st.vocab_session.as_mut() {
-            s.revealed = true;
+            s.reveal(now_ms());
         }
         refresh_vocab_quiz(&ui, &st);
         let _ = &c;
@@ -1785,6 +1842,8 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
                 return;
             }
             let id = s.current().unwrap_or_default().to_string();
+            // reviews: cards due meanwhile join before this one may end them
+            s.add_due(st.vocab.due_cards(&st.progress, now_ms()));
             s.answer(&mut st.progress, grade.clamp(1, 4) as u8, now_ms());
             event(&format!("vocab card={id} grade={grade}"));
             refresh_vocab_quiz(&ui, st);
@@ -1861,9 +1920,9 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
         let w = ui.as_weak();
         let st = st.clone();
         let c = content.clone();
-        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(60), move || {
-            if let (Some(ui), Ok(st)) = (w.upgrade(), st.try_borrow()) {
-                refresh_home(&ui, &c, &st);
+        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(TICK_SECS), move || {
+            if let (Some(ui), Ok(mut st)) = (w.upgrade(), st.try_borrow_mut()) {
+                tick(&ui, &c, &mut st);
             }
         });
     }
@@ -1911,8 +1970,10 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
         RESUME_HOOK.with(|h| {
             *h.borrow_mut() = Some(Box::new(move || {
                 let st_rc = &st;
-                let (Some(ui), Ok(st)) = (w.upgrade(), st_rc.try_borrow()) else { return };
+                let (Some(ui), Ok(mut st)) = (w.upgrade(), st_rc.try_borrow_mut()) else { return };
                 event("resumed");
+                pause_clocks(&mut st, false);
+                grow_sessions(&ui, &c, &mut st);
                 set_text_scale(&ui, p.font_scale());
                 p.dismiss_reminder();
                 drop(st);
@@ -1931,6 +1992,17 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
                 refresh_home(&ui, &c, &st);
                 refresh_list(&ui, &c, &st);
                 sync_reminder(&*p, &st.progress);
+            }))
+        });
+    }
+    {
+        let st = st.clone();
+        PAUSE_HOOK.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                if let Ok(mut st) = st.try_borrow_mut() {
+                    event("paused");
+                    pause_clocks(&mut st, true);
+                }
             }))
         });
     }
