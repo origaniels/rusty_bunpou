@@ -9,6 +9,7 @@ lto = true
 strip = true
 
 # Local fix: cancelled touches must not produce a release/click (Android back gesture).
-# See third_party/i-slint-core-cancel.patch
+# Patched copies of two Slint crates: see third_party/*.patch
 [patch.crates-io]
 i-slint-core = { path = "third_party/i-slint-core" }
+i-slint-backend-android-activity = { path = "third_party/i-slint-backend-android-activity" }
