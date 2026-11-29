@@ -1061,6 +1061,9 @@ fn check_every_screen_at(width: f32, french: bool, text_scale: f32) {
     t.app.ui.set_confirm_import(true);
     check("import dialog");
     t.app.ui.set_confirm_import(false);
+    t.app.ui.set_confirm_delete_reports(true);
+    check("delete shared reports dialog");
+    t.app.ui.set_confirm_delete_reports(false);
     t.app.ui.set_backup_status("Une erreur s'est produite, rien n'a été modifié.".into());
     check("settings with a backup message");
     // start level above N5: the learn card gets its extra lines
@@ -2789,4 +2792,78 @@ fn thinking_time_stops_while_the_app_is_in_the_background() {
     let ms = t.app.state.borrow().progress.log[0].ms;
     assert!((3_000..4_000).contains(&ms), "thought for {ms} ms");
     clock::reset();
+}
+
+/// A report saved from the quiz, then the settings tall enough to see everything.
+fn with_a_report(dir: &std::path::Path) -> T {
+    let t = setup_with(Progress::load(&dir.join("progress.json")));
+    start_lesson_quiz(&t);
+    t.type_and_enter("ぜんぜんちがう");
+    t.press("Report");
+    t.press("My answer should have been accepted");
+    t.press("Save report");
+    t.app.ui.invoke_go_home();
+    t.app.ui.window().set_size(slint::LogicalSize::new(400.0, 3000.0));
+    t.press("Settings");
+    t
+}
+
+#[test]
+fn shared_reports_can_be_deleted_from_the_app_or_kept() {
+    let dir = tmp_dir("reports-delete");
+    let t = with_a_report(&dir);
+    t.press("Share reports (1)");
+    let name = t.rec.last().split(' ').nth(2).unwrap().to_string();
+    // the share menu was closed without picking anything: nothing to ask
+    on_resume();
+    assert!(!t.app.ui.get_confirm_delete_reports());
+    // picked an app this time (Android leaves the file's name): asked; "Keep them" keeps them
+    std::fs::write(dir.join("share-result.txt"), &name).unwrap();
+    on_resume();
+    assert!(t.app.ui.get_confirm_delete_reports());
+    assert!(t.exists("The reports were shared. Delete them from the app?"));
+    t.press("Keep them");
+    assert!(!t.app.ui.get_confirm_delete_reports());
+    assert!(t.exists("Share reports (1)"));
+    on_resume();
+    assert!(!t.app.ui.get_confirm_delete_reports(), "asked once per share");
+    // shared again, deleted
+    t.press("Share reports (1)");
+    std::fs::write(dir.join("share-result.txt"), &name).unwrap();
+    on_resume();
+    t.press("Delete");
+    assert!(t.app.state.borrow().progress.reports.is_empty());
+    assert_eq!(Progress::load(&dir.join("progress.json")).reports.len(), 0, "saved");
+    assert!(!t.exists("Share reports (1)") && !t.exists("Share reports (0)"));
+    // sharing something else (the answers) doesn't ask about reports
+    t.press("Grammar (CSV)");
+    std::fs::write(dir.join("share-result.txt"), "bunpo-grammar-answers-2026-11-29.csv").unwrap();
+    on_resume();
+    assert!(!t.app.ui.get_confirm_delete_reports());
+}
+
+#[test]
+fn the_answer_history_is_shared_as_csv_for_grammar_and_words() {
+    let dir = tmp_dir("answers-csv");
+    let t = setup_with(Progress::load(&dir.join("progress.json")));
+    t.learn_lesson();
+    t.read_word_lesson();
+    for _ in 0..3 {
+        t.grade_word("Good");
+    }
+    t.app.ui.invoke_go_home();
+    t.app.ui.window().set_size(slint::LogicalSize::new(400.0, 3000.0));
+    t.press("Settings");
+    t.press("Grammar (CSV)");
+    let last = t.rec.last();
+    assert!(last.starts_with("share ") && last.contains("answers-grammar.csv bunpo-grammar-answers-20"), "{last}");
+    let csv = std::fs::read_to_string(dir.join("answers-grammar.csv")).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert!(lines[0].starts_with("point,title,"), "{}", lines[0]);
+    assert_eq!(lines.len(), 1 + 5, "one row per answer of the lesson quiz");
+    t.press("Words (CSV)");
+    assert!(t.rec.last().contains("answers-words.csv bunpo-words-answers-20"));
+    let csv = std::fs::read_to_string(dir.join("answers-words.csv")).unwrap();
+    assert!(csv.starts_with("card,word,reading,"));
+    assert_eq!(csv.lines().count(), 1 + 3);
 }
