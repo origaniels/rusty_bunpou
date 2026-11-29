@@ -843,6 +843,9 @@ export component AppWindow inherits Window {
     in property <bool> report-lesson;
     callback save-report(int, string);
     callback export-reports();
+    callback export-answers(string); // "grammar" or "words": the answer history as CSV
+    in-out property <bool> confirm-delete-reports; // asked once the reports were shared
+    callback delete-reports();
     callback lookup(string);
 
     /// Rust bumps this to move keyboard focus into the answer field.
@@ -863,6 +866,7 @@ export component AppWindow inherits Window {
                 if (root.show-notes) { root.show-notes = false; return accept; }
                 if (root.confirm-reset) { root.confirm-reset = false; return accept; }
                 if (root.confirm-import) { root.confirm-import = false; return accept; }
+                if (root.confirm-delete-reports) { root.confirm-delete-reports = false; return accept; }
                 if (root.show-report) { root.show-report = false; return accept; }
                 return root.go-back() ? accept : reject;
             }
@@ -1562,6 +1566,16 @@ export component AppWindow inherits Window {
                         alignment: start;
                         Btn { text: @tr("Share reports ({})", root.report-count); clicked => { root.export-reports(); } }
                     }
+                    Text { text: @tr("Answer history"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { text: @tr("Grammar (CSV)"); horizontal-stretch: 1; clicked => { root.export-answers("grammar"); } }
+                        Btn { text: @tr("Words (CSV)"); horizontal-stretch: 1; clicked => { root.export-answers("words"); } }
+                    }
+                    Text {
+                        text: @tr("Every answer with its time, thinking time, rating and level, to study in a spreadsheet.");
+                        font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
+                    }
                     HorizontalLayout { alignment: start; Btn { text: @tr("Reset all progress"); clicked => { root.confirm-reset = true; } } }
                     Text { text: @tr("Version {}", root.app-version); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
                     if root.updates-possible: ToggleRow {
@@ -1637,6 +1651,31 @@ export component AppWindow inherits Window {
                                 root.confirm-reset = false;
                                 if (root.screen == 4) { root.reset-point(); } else if (root.screen == 10) { root.reset-word(); } else { root.reset-all(); }
                             }
+                        }
+                    }
+                }
+            }
+        }
+        if root.confirm-delete-reports: Rectangle {
+            accessible-role: groupbox; accessible-label: "dialog";
+            background: #000000a0;
+            TouchArea { clicked => { root.confirm-delete-reports = false; } }
+            Rectangle {
+                x: 24px; width: parent.width - 48px; height: dbox.preferred-height; y: (parent.height - self.height) / 2;
+                background: Theme.card; border-radius: 20px;
+                TouchArea { }
+                dbox := VerticalLayout {
+                    padding: 20px; spacing: 16px;
+                    Text {
+                        text: @tr("The reports were shared. Delete them from the app?");
+                        color: Theme.fg; wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px; alignment: end;
+                        Btn { text: @tr("Keep them"); clicked => { root.confirm-delete-reports = false; } }
+                        Btn {
+                            text: @tr("Delete"); primary: true;
+                            clicked => { root.confirm-delete-reports = false; root.delete-reports(); }
                         }
                     }
                 }

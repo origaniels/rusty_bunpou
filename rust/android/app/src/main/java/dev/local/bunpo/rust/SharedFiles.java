@@ -19,6 +19,15 @@ public class SharedFiles extends ContentProvider {
     static final String AUTHORITY = "dev.local.bunpo.rust.files";
     static final String DIR = "share";
     static final String TYPE = "application/json";
+    static final String CSV_TYPE = "text/csv";
+
+    /** The type of a shared file, from its name. */
+    static String typeOf(String name) {
+        if (name == null) return TYPE;
+        if (name.endsWith(".apk")) return Updates.APK_TYPE;
+        if (name.endsWith(".csv")) return CSV_TYPE;
+        return TYPE;
+    }
 
     private File fileOf(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
@@ -36,8 +45,7 @@ public class SharedFiles extends ContentProvider {
     }
 
     @Override public String getType(Uri uri) {
-        String name = uri.getLastPathSegment();
-        return name != null && name.endsWith(".apk") ? Updates.APK_TYPE : TYPE;
+        return typeOf(uri.getLastPathSegment());
     }
 
     @Override public Cursor query(Uri uri, String[] projection, String sel, String[] args, String order) {

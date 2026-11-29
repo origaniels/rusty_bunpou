@@ -90,7 +90,8 @@ pub trait Platform {
     /// The outcome is left in `backup-result.txt` next to it (see [`check_backup_files`]).
     fn export_progress(&self, _path: &str, _name: &str) {}
     /// Open the system's share menu with the file at `path`, named `name` (send it, or save it),
-    /// `title` heading the menu.
+    /// `title` heading the menu. Once the user picks where it goes, `name` is left in
+    /// `share-result.txt` next to the progress (see [`check_share_result`]).
     fn share_file(&self, _path: &str, _name: &str, _title: &str) {}
     /// Let the user pick an exported file; it is copied next to the progress as
     /// `progress.import.json` and imported when the app comes back (see [`check_backup_files`]).
@@ -338,6 +339,18 @@ pub fn reminder_text(kind: Reminder, lang: Lang, count: usize) -> String {
         (Reminder::Words, Lang::Fr, 1) => "1 révision de vocabulaire vous attend".into(),
         (Reminder::Words, Lang::Fr, n) => format!("{n} révisions de vocabulaire vous attendent"),
     }
+}
+
+/// What the share menu left behind (see [`Platform::share_file`]): the name of a file the user
+/// sent somewhere. Returns whether it was the reports, still in the app: then the user is asked
+/// whether to delete them.
+pub fn check_share_result(st: &mut State) -> bool {
+    let Some(dir) = st.progress.path().and_then(|p| p.parent()).map(|d| d.to_path_buf()) else { return false };
+    let result = dir.join("share-result.txt");
+    let Ok(name) = std::fs::read_to_string(&result) else { return false };
+    let _ = std::fs::remove_file(&result);
+    event(&format!("shared {}", name.trim()));
+    name.starts_with("bunpo-reports-") && !st.progress.reports.is_empty()
 }
 
 /// Pick up what the file picker left behind (see [`Platform::export_progress`] / `pick_import`):
@@ -1735,6 +1748,33 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
         p.share_file(&file.to_string_lossy(), &format!("bunpo-reports-{}.json", date_string(now_ms())), title);
     }));
 
+    {
+        let (st, c, p) = (st.clone(), content.clone(), platform.clone());
+        ui.on_export_answers(move |kind| {
+            let Ok(st) = st.try_borrow() else { return };
+            let Some(dir) = st.progress.path().and_then(|p| p.parent()).map(|d| d.to_path_buf()) else { return };
+            let fr = st.progress.settings.lang() == Lang::Fr;
+            let (csv, name, title) = if kind == "words" {
+                (bunpo_core::export::words_csv(&st.vocab, &st.progress), "words", if fr { "Partager les réponses (vocabulaire)" } else { "Share the word answers" })
+            } else {
+                (bunpo_core::export::grammar_csv(&c, &st.progress), "grammar", if fr { "Partager les réponses (grammaire)" } else { "Share the grammar answers" })
+            };
+            let file = dir.join(format!("answers-{name}.csv"));
+            if std::fs::write(&file, csv).is_err() {
+                return;
+            }
+            event(&format!("share answers {name}"));
+            p.share_file(&file.to_string_lossy(), &format!("bunpo-{name}-answers-{}.csv", date_string(now_ms())), title);
+        });
+    }
+
+    ui.on_delete_reports(cb!(|ui, c, st| {
+        st.progress.reports.clear();
+        st.progress.save();
+        event("reports deleted");
+        refresh_settings(&ui, &st);
+    }));
+
     ui.on_lookup({
         let p = platform.clone();
         move |word| {
@@ -2022,6 +2062,9 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
                     }
                 }
                 if let Ok(mut st) = st_rc.try_borrow_mut() {
+                    if check_share_result(&mut st) {
+                        ui.set_confirm_delete_reports(true);
+                    }
                     start_update_check(&*p, &mut st, false);
                 }
                 let Ok(st) = st_rc.try_borrow() else { return };

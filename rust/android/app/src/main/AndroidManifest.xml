@@ -43,6 +43,8 @@
             android:authorities="dev.local.bunpo.rust.files"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- told which app a file was shared with (see Share.java) -->
+        <receiver android:name=".Share$Chosen" android:exported="false" />
         <!-- review reminders (see ReviewReminder.java) -->
         <receiver android:name=".ReviewReminder" android:exported="true">
             <intent-filter>

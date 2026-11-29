@@ -417,3 +417,24 @@ msgstr "{} nouveaux points par jour"
 
 msgid "Download and install"
 msgstr "Télécharger et installer"
+
+msgid "Answer history"
+msgstr "Historique des réponses"
+
+msgid "Grammar (CSV)"
+msgstr "Grammaire (CSV)"
+
+msgid "Words (CSV)"
+msgstr "Vocabulaire (CSV)"
+
+msgid "Every answer with its time, thinking time, rating and level, to study in a spreadsheet."
+msgstr "Chaque réponse avec son heure, le temps de réflexion, la note et le niveau, à étudier dans un tableur."
+
+msgid "The reports were shared. Delete them from the app?"
+msgstr "Les signalements ont été partagés. Les supprimer de l'appli ?"
+
+msgid "Keep them"
+msgstr "Les garder"
+
+msgid "Delete"
+msgstr "Supprimer"
