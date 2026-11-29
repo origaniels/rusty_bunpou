@@ -61,6 +61,7 @@ i=0; for k in q w e r t y u i o p; do KEY[$k]="$((58 + 107 * i)) 1715"; i=$((i +
 i=0; for k in a s d f g h j k l; do KEY[$k]="$((58 + 107 * i)) 1868"; i=$((i + 1)); done
 i=0; for k in z x c v b n m; do KEY[$k]="$((218 + 107 * i)) 2023"; i=$((i + 1)); done
 IME_ENTER="993 2180"
+IME_LEFT="753 2180"
 type_keys() { local w=$1; for ((k = 0; k < ${#w}; k++)); do $A shell input tap ${KEY[${w:k:1}]}; sleep 0.25; done; }
 kana_answer() {  # the current item's answer in kana
   local item p s
@@ -96,6 +97,23 @@ if keyboard ja; then
     (( done_items == 2 )) && break
   done
   (( done_items == 2 )) || fail "could not type two answers"
+
+  # Check while a word is being composed: the keyboard stays (it used to hide and come back)
+  type_keys nimo; sleep 0.5
+  $A logcat -c
+  tap_label Check; sleep 2
+  hides=$($A logcat -d | grep -c 'ImeTracker.*onRequestHide' || true)
+  [ "$hides" = 0 ] || fail "the keyboard was hidden $hides time(s) on Check"
+  keyboard_shown || fail "the keyboard went away on Check"
+  [[ "$(last_ev '^(verdict|nudge)=')" == *'"にも"'* ]] || fail "にも wasn't checked: $(last_ev '^(verdict|nudge)=')"
+  ok "Check while composing: answer taken, the keyboard stays"
+  # typing between に and も of the checked answer: it goes there, once
+  $A shell input tap $IME_LEFT; sleep 1   # the keyboard's ◀: cursor between に and も
+  type_keys a; sleep 2
+  has_label "にあも" || fail "typed in the middle, the blank should show にあも: $(cmd texts | cut -c1-300)"
+  sleep 2
+  has_label "にあも" || fail "the text changed by itself after typing: $(cmd texts | cut -c1-300)"
+  ok "typing in the middle of a checked answer: inserted where the cursor is, once"
   keyboard en
 else
   echo "  skipped: no Japanese layout in the emulator's Gboard"

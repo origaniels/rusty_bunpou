@@ -2867,3 +2867,68 @@ fn the_answer_history_is_shared_as_csv_for_grammar_and_words() {
     assert!(csv.starts_with("card,word,reading,"));
     assert_eq!(csv.lines().count(), 1 + 3);
 }
+
+// ------------------------------------------------------------------ the keyboard's composition
+
+/// What the field told the keyboard (Android's input method) since the last call: (text,
+/// composition, where the composition is), for each update.
+fn ime_updates(t: &T) -> Vec<(String, String, usize)> {
+    use i_slint_core::window::{InputMethodRequest, WindowInner};
+    let adapter = WindowInner::from_pub(t.app.ui.window()).window_adapter();
+    // the testing backend's window, the only kind of window in these tests
+    let w = unsafe { &*(std::rc::Rc::as_ptr(&adapter) as *const i_slint_backend_testing::testing_backend::TestingWindow) };
+    let out = w
+        .ime_requests()
+        .into_iter()
+        .filter_map(|r| match r {
+            InputMethodRequest::Update(p) | InputMethodRequest::Enable(p) => {
+                Some((p.text.to_string(), p.preedit_text.to_string(), p.preedit_offset))
+            }
+            _ => None,
+        })
+        .collect();
+    w.clear_ime_requests();
+    out
+}
+
+/// What Android's Slint backend sends when the keyboard changes the text: the whole text, the
+/// composition in it and the cursor, all as byte offsets (see `callback_update_text`).
+fn keyboard_sends(t: &T, text: &str, preedit: &str, cursor: i32) {
+    use i_slint_core::input::{InternalKeyEvent, KeyEventType};
+    let mut e = InternalKeyEvent {
+        event_type: if preedit.is_empty() { KeyEventType::CommitComposition } else { KeyEventType::UpdateComposition },
+        preedit_text: preedit.into(),
+        preedit_selection: (!preedit.is_empty()).then(|| 0..preedit.len() as i32),
+        replacement_range: Some(i32::MIN..i32::MAX),
+        cursor_position: Some(cursor),
+        anchor_position: Some(cursor),
+        ..Default::default()
+    };
+    e.key_event.text = text.into();
+    t.app.ui.window().dispatch_event(WindowEvent::internal(InternalEvent::Key(e)));
+}
+
+/// Regression: with the cursor in the middle of the answer, every keystroke was repeated and the
+/// text kept growing (にも → にあも came out as にああもああ…). Applying one composition update told
+/// the keyboard an intermediate state first (composition at the end of the text), which Android's
+/// keyboard then "fixed". Only the final state may reach it.
+#[test]
+fn typing_in_the_middle_of_the_answer_tells_the_keyboard_one_consistent_state() {
+    let t = setup();
+    start_lesson_quiz(&t);
+    t.find("Answer").invoke_accessible_default_action(); // focus the field
+    keyboard_sends(&t, "にも", "", 3); // にも typed and confirmed, cursor moved between に and も
+    ime_updates(&t);
+    keyboard_sends(&t, "にも", "あ", 3); // あ being composed there
+    let updates = ime_updates(&t);
+    assert!(!updates.is_empty(), "the keyboard is told");
+    for u in &updates {
+        assert_eq!(u, &("にも".to_string(), "あ".to_string(), 3), "every update: {updates:?}");
+    }
+    assert_eq!(t.app.ui.get_quiz_preview(), "にあも", "the blank shows it where it is typed");
+    keyboard_sends(&t, "にあも", "", 6); // confirmed
+    for u in ime_updates(&t) {
+        assert_eq!((u.0.as_str(), u.1.as_str()), ("にあも", ""));
+    }
+    assert_eq!(t.app.ui.get_quiz_input(), "にあも");
+}
