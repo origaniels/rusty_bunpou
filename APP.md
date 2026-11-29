@@ -251,4 +251,9 @@ translations: `pipeline/fr/sentences_n*.tsv` (`id<TAB>Japanese<TAB>French`, the 
 - On the emulator, the app answers test commands only when its external files folder holds
   `e2e.on`; command files must belong to the app's user (see `rust/e2e/lib.sh`).
 - The release build keeps Slint's element debug info on purpose (the layout audit needs it).
-- `rust/third_party/i-slint-core` is a patched Slint core: keep the patch when upgrading Slint.
+- `rust/third_party/i-slint-core` and `rust/third_party/i-slint-backend-android-activity` are patched
+  Slint crates (`rust/third_party/*.patch`): keep the patches when upgrading Slint. The IME ones fix
+  the Japanese keyboard: typing in the middle of the answer repeated every keystroke (an intermediate
+  text state reached the keyboard), a checked answer's stale composition made typing go to its end,
+  and Check while composing hid and re-showed the keyboard. Tests: `typing_in_the_middle_…` (UI) and
+  `flows.sh` (emulator, Japanese keyboard).
