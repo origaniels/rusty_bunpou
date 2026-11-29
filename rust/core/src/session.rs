@@ -16,6 +16,18 @@ pub enum Verdict {
 }
 
 pub use crate::clock::now_ms;
+use crate::clock::ThinkTimer;
+
+/// Points due for review at `now`, the longest overdue first.
+pub fn due_ids(content: &Content, progress: &Progress, now: i64) -> Vec<String> {
+    let mut v: Vec<(i64, String)> = content
+        .points
+        .iter()
+        .filter_map(|p| progress.cards.get(&p.id).filter(|c| c.state > 0 && c.due <= now).map(|c| (c.due, p.id.clone())))
+        .collect();
+    v.sort();
+    v.into_iter().map(|(_, id)| id).collect()
+}
 
 /// A session is saved with the progress (see `Progress::paused`) so it can be resumed;
 /// the answer being typed is not.
@@ -56,13 +68,10 @@ pub struct Session {
     /// The free retry of this item was used.
     #[serde(skip)]
     pub nudged: bool,
-    /// When the current sentence appeared (0: not timed, e.g. just after resuming; see
-    /// [`Session::start_clock`]).
+    /// Thinking time of the current item (to its first check), without background time; not
+    /// timed just after resuming a saved quiz until [`Session::start_clock`].
     #[serde(skip)]
-    shown_at: i64,
-    /// How long the first check of the current item took to come.
-    #[serde(skip)]
-    think_ms: Option<i64>,
+    timer: ThinkTimer,
 }
 
 /// User ratings of an answer, as in the usual flashcard apps.
@@ -102,8 +111,7 @@ impl Session {
             missed: false,
             nudge: None,
             nudged: false,
-            shown_at: 0,
-            think_ms: None,
+            timer: ThinkTimer::default(),
         };
         s.advance(content, progress);
         s
@@ -151,6 +159,8 @@ impl Session {
         self.nudge = None;
         self.nudged = false;
         self.start_clock();
+        // reviews: whatever became due meanwhile joins the queue (and keeps them from ending)
+        self.grow(content, progress, now_ms());
         let Some(id) = self.queue.pop_front() else {
             self.point = None;
             self.sentence = None;
@@ -180,8 +190,46 @@ impl Session {
 
     /// Time the current item from now (a new item, or a resumed session).
     pub fn start_clock(&mut self) {
-        self.shown_at = now_ms();
-        self.think_ms = None;
+        self.timer.start(now_ms());
+    }
+
+    /// The app went to the background (screen off, another app): the thinking time stops.
+    pub fn pause_clock(&mut self) {
+        self.timer.pause(now_ms());
+    }
+
+    /// Back in the foreground: the thinking time goes on.
+    pub fn resume_clock(&mut self) {
+        self.timer.resume(now_ms());
+    }
+
+    /// Reviews grow while they last: points that became due since they started (and aren't
+    /// waiting in this session) are added at the end. A point already cleared in this session
+    /// that is due again is a new review: graded again, with another sentence. Lessons don't
+    /// grow. Returns how many were added.
+    pub fn add_due(&mut self, content: &Content, progress: &Progress, now: i64) -> usize {
+        if self.finished() {
+            return 0;
+        }
+        self.grow(content, progress, now)
+    }
+
+    fn grow(&mut self, content: &Content, progress: &Progress, now: i64) -> usize {
+        if self.lesson {
+            return 0;
+        }
+        let mut n = 0;
+        for id in due_ids(content, progress, now) {
+            if self.has_pending(&id) {
+                continue;
+            }
+            self.graded.remove(&id);
+            self.chosen.remove(&id);
+            self.queue.push_back(id);
+            n += 1;
+        }
+        self.total += n;
+        n
     }
 
     /// The answer counts as right: the user rates it (Again … Easy) before moving on.
@@ -227,9 +275,7 @@ impl Session {
         if norm.is_empty() {
             return false;
         }
-        if self.think_ms.is_none() && self.shown_at > 0 {
-            self.think_ms = Some((now_ms() - self.shown_at).max(0));
-        }
+        self.timer.stop(now_ms());
         self.last_answer = self.input.clone();
         let ok = s.answers.iter().any(|a| kana::normalize(a) == norm);
         self.nudge = None;
@@ -292,7 +338,7 @@ impl Session {
             grade: if correct { 3 } else { 1 },
             answer: self.last_answer.clone(),
             rating,
-            ms: self.think_ms.unwrap_or(0),
+            ms: self.timer.ms(),
             level: card.level_name().into(),
             practice: !first,
         });
@@ -302,6 +348,10 @@ impl Session {
             if correct {
                 self.correct_first_try += 1;
             }
+        } else if correct && card.last_review > 0 {
+            // a missed point finally right: its (relearning) delay starts now, not at the miss
+            let delay = card.due - card.last_review;
+            progress.cards.insert(pid.clone(), crate::store::Card { due: now + delay, last_review: now, ..card });
         }
         progress.save();
         if correct {

@@ -73,6 +73,53 @@ pub fn date_string(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// How long the user thinks about a card: from when it is shown to the first answer, without the
+/// time the app spent in the background (screen off, another app).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ThinkTimer {
+    /// when the card was shown; 0 = not timed (e.g. a resumed quiz before it is shown again)
+    shown_at: i64,
+    /// background time already left out
+    away: i64,
+    /// in the background since then
+    paused_at: Option<i64>,
+    /// the measured time, once the answer came
+    result: Option<i64>,
+}
+
+impl ThinkTimer {
+    pub fn start(&mut self, now: i64) {
+        *self = ThinkTimer { shown_at: now, ..Default::default() };
+    }
+
+    /// The app goes to the background: the time stops.
+    pub fn pause(&mut self, now: i64) {
+        if self.shown_at > 0 && self.paused_at.is_none() && self.result.is_none() {
+            self.paused_at = Some(now);
+        }
+    }
+
+    /// Back in the foreground: the time goes on.
+    pub fn resume(&mut self, now: i64) {
+        if let Some(at) = self.paused_at.take() {
+            self.away += (now - at).max(0);
+        }
+    }
+
+    /// The answer came: the time is kept (later calls keep the first one).
+    pub fn stop(&mut self, now: i64) {
+        if self.result.is_none() && self.shown_at > 0 {
+            self.resume(now);
+            self.result = Some((now - self.shown_at - self.away).max(0));
+        }
+    }
+
+    /// The measured time in milliseconds, 0 if unknown.
+    pub fn ms(&self) -> i64 {
+        self.result.unwrap_or(0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,3 +166,4 @@ mod tests {
         assert!(now_ms() - a < 100_000);
     }
 }
+

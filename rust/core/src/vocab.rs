@@ -222,11 +222,16 @@ pub struct VocabSession {
     pub missed: usize,
     /// the answer side of the current card is shown
     pub revealed: bool,
+    /// thinking time of the current card: shown → "Show answer", without background time
+    #[serde(skip)]
+    pub timer: crate::clock::ThinkTimer,
 }
 
 impl VocabSession {
     pub fn new(cards: Vec<String>, lesson: bool) -> VocabSession {
-        VocabSession { lesson, total: cards.len(), queue: cards.into(), ..Default::default() }
+        let mut s = VocabSession { lesson, total: cards.len(), queue: cards.into(), ..Default::default() };
+        s.timer.start(crate::clock::now_ms());
+        s
     }
 
     /// A lesson on `words`: every word's forward card, then every reverse card.
@@ -251,25 +256,70 @@ impl VocabSession {
         self.current().is_some_and(|c| !self.graded.contains(c))
     }
 
-    /// Answer the current card with a self-grade (1 Again … 4 Easy).
+    /// The answer side is shown: the thinking time stops.
+    pub fn reveal(&mut self, now: i64) {
+        self.revealed = true;
+        self.timer.stop(now);
+    }
+
+    /// Reviews grow while they last: cards that became due since they started (`due`, see
+    /// [`Vocab::due_cards`]) and aren't waiting in this session are added at the end; a card
+    /// already cleared in this session is graded again. Lessons don't grow. Returns how many.
+    pub fn add_due(&mut self, due: Vec<String>) -> usize {
+        if self.lesson || self.finished() {
+            return 0;
+        }
+        let mut n = 0;
+        for id in due {
+            if self.queue.contains(&id) {
+                continue;
+            }
+            self.graded.remove(&id);
+            self.queue.push_back(id);
+            n += 1;
+        }
+        self.total += n;
+        n
+    }
+
+    /// Answer the current card with a self-grade (1 Again … 4 Easy). Every answer is logged
+    /// (with its thinking time and the card's level before it); only the first one of the
+    /// session is graded, and a card answered Again earlier gets its delay from the moment it
+    /// is finally answered otherwise.
     pub fn answer(&mut self, progress: &mut Progress, grade: u8, now: i64) {
         let Some(id) = self.queue.pop_front() else { return };
         self.revealed = false;
-        if self.graded.insert(id.clone()) {
-            let card = progress.vocab.get(&id).cloned().unwrap_or_default();
+        self.timer.stop(now);
+        let card = progress.vocab.get(&id).cloned().unwrap_or_default();
+        let first = self.graded.insert(id.clone());
+        progress.vocab_log.push(LogEntry {
+            point: id.clone(),
+            sentence: 0,
+            ts: now,
+            grade,
+            rating: grade,
+            ms: self.timer.ms(),
+            level: card.level_name().into(),
+            practice: !first,
+            ..Default::default()
+        });
+        if first {
             let next = scheduler::grade_self(&card, grade, now, progress.settings.retention);
             progress.vocab.insert(id.clone(), next);
-            progress.vocab_log.push(LogEntry { point: id.clone(), sentence: 0, ts: now, grade, ..Default::default() });
             if grade == 1 {
                 self.missed += 1;
             }
-            progress.save();
+        } else if grade != 1 && card.last_review > 0 {
+            let delay = card.due - card.last_review;
+            progress.vocab.insert(id.clone(), Card { due: now + delay, last_review: now, ..card });
         }
+        progress.save();
         if grade == 1 {
             self.queue.push_back(id);
         } else {
             self.done += 1;
         }
+        self.timer.start(now);
     }
 }
 
@@ -367,13 +417,14 @@ mod tests {
         s.answer(&mut p, 3, t + 2);
         assert!(s.finished());
         assert_eq!(s.done, 4);
-        assert_eq!(p.vocab_log.len(), 4, "each card graded once");
+        assert_eq!(p.vocab_log.iter().filter(|e| !e.practice).count(), 4, "each card graded once");
+        assert_eq!(p.vocab_log.iter().filter(|e| e.practice).count(), 2, "repeats logged as practice");
         assert!(words.iter().all(|w| learned(&p, &w.id)));
         assert_eq!(learned_today(&p, t), 2);
         assert!(v.new_words(&p).iter().all(|w| w.id != words[0].id));
-        // the missed card is due again in an hour, the others later
+        // the missed card is due again an hour after it was finally answered, the others later
         let first = &p.vocab[&card_id(&words[0].id, Side::Forward)];
-        assert_eq!(first.due, t + scheduler::RELEARN_DELAY);
+        assert_eq!(first.due, t + 2 + scheduler::RELEARN_DELAY);
         assert!(v.due_cards(&p, t + DAY).len() == 4);
         assert!(v.due_cards(&p, t).is_empty());
     }
