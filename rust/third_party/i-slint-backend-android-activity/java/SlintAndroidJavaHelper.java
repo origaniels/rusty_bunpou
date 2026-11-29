@@ -275,11 +275,25 @@ class SlintInputView extends View {
         mHasPreedit = preeditStart != preeditEnd;
         mInputType = inputType;
 
+        // Patched: Slint has no composition (it committed it itself, e.g. when the field lost the
+        // focus) but this side still marks one: the keyboard would go on composing that text, at
+        // its end whatever the cursor (typing in the middle of a checked answer added at its end).
+        // Drop the mark and tell the keyboard the composition is over.
+        boolean staleComposition = preeditStart == preeditEnd
+                && BaseInputConnection.getComposingSpanStart(mEditable) != BaseInputConnection.getComposingSpanEnd(mEditable);
+        if (staleComposition && !typeChanged) {
+            BaseInputConnection.removeComposingSpans(mEditable);
+        }
+        if (preeditStart == preeditEnd) {
+            preeditStart = -1;
+            preeditEnd = -1;
+        }
+
         if (typeChanged) {
             mEditable = new SlintEditable();
             Selection.setSelection(mEditable, cursorPosition, anchorPosition);
             getContext().getSystemService(InputMethodManager.class).restartInput(this);
-        } else if (textChanged || selectionChanged) {
+        } else if (textChanged || selectionChanged || staleComposition) {
             mInBatch += 1;
             try {
                 if (textChanged) {

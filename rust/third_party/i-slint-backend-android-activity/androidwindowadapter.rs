@@ -31,6 +31,12 @@ struct LongPressDetection {
     position: LogicalPosition,
 }
 
+std::thread_local! {
+    /// Patched: counts keyboard show/hide requests, so a delayed hide knows whether it is still
+    /// wanted (see `InputMethodRequest::Disable`).
+    static KEYBOARD_REQUESTS: Cell<u64> = const { Cell::new(0) };
+}
+
 pub struct AndroidWindowAdapter {
     app: AndroidApp,
     pub(crate) window: Window,
@@ -111,6 +117,7 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
     fn input_method_request(&self, request: InputMethodRequest) {
         match request {
             InputMethodRequest::Enable(props) => {
+                KEYBOARD_REQUESTS.with(|g| g.set(g.get() + 1));
                 self.java_helper
                     .set_imm_data(
                         &props,
@@ -145,9 +152,24 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
                     .unwrap_or_else(|e| print_jni_error(&self.app, e));
             }
             InputMethodRequest::Disable => {
-                self.java_helper
-                    .show_or_hide_soft_input(false)
-                    .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                // Patched: hide the keyboard a moment later, unless a field took the focus back
+                // meanwhile (an app giving the focus up and taking it back right away, e.g. to
+                // commit what the keyboard composes, made the keyboard blink).
+                let generation = KEYBOARD_REQUESTS.with(|g| {
+                    g.set(g.get() + 1);
+                    g.get()
+                });
+                let _ = i_slint_core::api::invoke_from_event_loop(move || {
+                    if KEYBOARD_REQUESTS.with(|g| g.get()) != generation {
+                        return;
+                    }
+                    if let Some(adapter) = crate::CURRENT_WINDOW.with_borrow(|x| x.upgrade()) {
+                        adapter
+                            .java_helper
+                            .show_or_hide_soft_input(false)
+                            .unwrap_or_else(|e| print_jni_error(&adapter.app, e));
+                    }
+                });
             }
             _ => (),
         };

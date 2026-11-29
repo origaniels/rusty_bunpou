@@ -1,0 +1,122 @@
+--- a/items/text.rs
++++ b/items/text.rs
+@@ -29,6 +29,12 @@
+ #[cfg(feature = "rtti")]
+ use crate::rtti::*;
+ use crate::window::{InputMethodProperties, InputMethodRequest, WindowAdapter, WindowInner};
++
++std::thread_local! {
++    /// Patched: input method updates are held while a composition event is applied (see
++    /// `KeyEventType::UpdateComposition`).
++    static IME_HELD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
++}
+ use crate::{Callback, Coord, Property, SharedString, SharedVector};
+ use alloc::{rc::Rc, string::String};
+ use const_field_offset::FieldOffsets;
+@@ -1533,40 +1539,16 @@
+                 if !self.accept_text_input(&event.key_event.text, window_adapter) {
+                     return KeyEventResult::EventIgnored;
+                 }
+-
+-                let cursor = self.cursor_position(&self.text()) as i32;
+-                self.preedit_text.set(event.preedit_text.clone());
+-                self.preedit_selection.set(event.preedit_selection.clone().into());
+-
+-                if let Some(r) = &event.replacement_range {
+-                    // Set the selection so the call to insert erases it
+-                    self.anchor_position_byte_offset.set(cursor.saturating_add(r.start));
+-                    self.cursor_position_byte_offset.set(cursor.saturating_add(r.end));
+-                    if event.key_event.text.is_empty() {
+-                        self.delete_selection(
+-                            window_adapter,
+-                            self_rc,
+-                            if event.cursor_position.is_none() {
+-                                TextChangeNotify::TriggerCallbacks
+-                            } else {
+-                                // will be updated by the set_cursor_position later
+-                                TextChangeNotify::SkipCallbacks
+-                            },
+-                        );
+-                    }
+-                }
+-                self.insert(&event.key_event.text, window_adapter, self_rc);
+-                if let Some(cursor) = event.cursor_position {
+-                    self.anchor_position_byte_offset.set(event.anchor_position.unwrap_or(cursor));
+-                    self.set_cursor_position(
+-                        cursor,
+-                        true,
+-                        TextChangeNotify::TriggerCallbacks,
+-                        window_adapter,
+-                        self_rc,
+-                    );
+-                }
+-                KeyEventResult::EventAccepted
++                // Patched: the steps below (replace the text, then move the cursor) each told the
++                // input method about the text; the intermediate state (cursor at the end of the
++                // text, so the composition there too) reached Android's keyboard, which then fixed
++                // "its" text: with the cursor in the middle of a word every keystroke was repeated
++                // and kept growing. Only the final state is told now.
++                IME_HELD.with(|h| h.set(true));
++                let result = self.apply_composition(event, window_adapter, self_rc);
++                IME_HELD.with(|h| h.set(false));
++                self.update_ime(window_adapter, self_rc);
++                result
+             }
+         }
+     }
+@@ -2140,8 +2122,54 @@
+         }
+     }
+ 
++    fn apply_composition(
++        self: Pin<&Self>,
++        event: &InternalKeyEvent,
++        window_adapter: &Rc<dyn WindowAdapter>,
++        self_rc: &ItemRc,
++    ) -> KeyEventResult {
++        {
++            {
++
++                let cursor = self.cursor_position(&self.text()) as i32;
++                self.preedit_text.set(event.preedit_text.clone());
++                self.preedit_selection.set(event.preedit_selection.clone().into());
++
++                if let Some(r) = &event.replacement_range {
++                    // Set the selection so the call to insert erases it
++                    self.anchor_position_byte_offset.set(cursor.saturating_add(r.start));
++                    self.cursor_position_byte_offset.set(cursor.saturating_add(r.end));
++                    if event.key_event.text.is_empty() {
++                        self.delete_selection(
++                            window_adapter,
++                            self_rc,
++                            if event.cursor_position.is_none() {
++                                TextChangeNotify::TriggerCallbacks
++                            } else {
++                                // will be updated by the set_cursor_position later
++                                TextChangeNotify::SkipCallbacks
++                            },
++                        );
++                    }
++                }
++                self.insert(&event.key_event.text, window_adapter, self_rc);
++                if let Some(cursor) = event.cursor_position {
++                    self.anchor_position_byte_offset.set(event.anchor_position.unwrap_or(cursor));
++                    self.set_cursor_position(
++                        cursor,
++                        true,
++                        TextChangeNotify::TriggerCallbacks,
++                        window_adapter,
++                        self_rc,
++                    );
++                }
++                KeyEventResult::EventAccepted
++            }
++        }
++    }
++
+     fn update_ime(self: Pin<&Self>, window_adapter: &Rc<dyn WindowAdapter>, self_rc: &ItemRc) {
+-        if self.read_only() || !self.has_focus() {
++        if self.read_only() || !self.has_focus() || IME_HELD.with(|h| h.get()) {
+             return;
+         }
+         if let Some(w) = window_adapter.internal(crate::InternalToken) {

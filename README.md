@@ -25,8 +25,12 @@ and sentence translations. Lessons can start at any JLPT level (Settings → Sta
 - `rust/android/` — Gradle project packaging `libbunpo_app.so` + the Java helpers into an APK
 - `rust/e2e/` — emulator tests: a two-week scenario with time travel (`run.sh`), a layout tour of every
   screen (`tour.sh`), real-device flows (`flows.sh`) and a crawler that taps every button (`crawl.sh`)
-- `rust/third_party/i-slint-core/` — Slint core with one fix (`../i-slint-core-cancel.patch`):
-  a cancelled touch (Android back gesture) must not count as a tap
+- `rust/third_party/i-slint-core/` — Slint core with two fixes: a cancelled touch (Android back gesture)
+  must not count as a tap (`../i-slint-core-cancel.patch`); the keyboard is told only the final state of
+  a composition update (`../i-slint-core-ime.patch`)
+- `rust/third_party/i-slint-backend-android-activity/` — Slint's Android backend with two fixes
+  (`../i-slint-backend-android-ime.patch`): a composition Slint already committed is dropped on the
+  Java side too, and the keyboard isn't hidden when a field gives the focus up and takes it right back
 - `data/raw/` — Tatoeba exports (CC-BY 2.0 FR), not committed; see `pipeline/fetch_data.sh`
 
 ## Scheduling
@@ -69,8 +73,9 @@ download it. Add `--pre` for a test build that the app doesn't offer.
 ## License
 - **Code** (everything in this repository except the content described below): GNU General Public License v3.0
   or later — see [LICENSE](LICENSE).
-- **Slint** (UI toolkit) is used under its GPL-3.0 option; `rust/third_party/i-slint-core` is a modified copy of
-  Slint's core crate (see `rust/third_party/i-slint-core-cancel.patch`) and keeps its original licensing.
+- **Slint** (UI toolkit) is used under its GPL-3.0 option; `rust/third_party/i-slint-core` and
+  `rust/third_party/i-slint-backend-android-activity` are modified copies of Slint crates (see the
+  `rust/third_party/*.patch` files) and keep their original licensing.
 - **Example sentences from Tatoeba** (<https://tatoeba.org>) and their English and French translations are
   licensed CC-BY 2.0 FR by their contributors; the app shows each sentence's Tatoeba number and contributor
   and, in French, the number and contributor of the French translation.
