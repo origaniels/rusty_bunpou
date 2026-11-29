@@ -4,6 +4,7 @@
 pub mod chart;
 pub mod clock;
 pub mod content;
+pub mod export;
 pub mod fsrs;
 pub mod hints;
 pub mod i18n;
