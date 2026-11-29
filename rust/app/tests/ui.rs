@@ -1496,7 +1496,7 @@ fn a_missed_review_comes_back_as_practice_and_can_be_resumed() {
     let home = t.app.ui.get_home();
     assert_eq!((home.due, home.resume_reviews), (0, 1), "graded, but it can still be practised");
     assert!(t.exists("1 left") && !t.exists("0 due"), "the card counts what is left to do, not 0");
-    // a review that becomes due meanwhile is not in the session: it comes after
+    // a review that becomes due meanwhile: shown after the paused ones, then joins them
     t.app.state.borrow_mut().progress.cards.get_mut(&first).unwrap().due = 0;
     t.app.ui.invoke_go_home();
     assert_eq!(t.app.ui.get_home().due_after, 0, "the missed one is in the session already");
@@ -1506,9 +1506,12 @@ fn a_missed_review_comes_back_as_practice_and_can_be_resumed() {
     assert_eq!(t.app.ui.get_home().due_after, 1);
     assert!(t.exists("Then 1 more due"));
     t.press("Resume reviews (1 left)");
-    let a = t.correct_answer();
-    t.type_and_enter(&a);
-    t.go_on();
+    assert!(t.exists("14 / 16"), "the new one joined the reviews");
+    for _ in 0..2 {
+        let a = t.correct_answer();
+        t.type_and_enter(&a);
+        t.go_on();
+    }
     assert!(t.app.ui.get_quiz().finished);
     std::fs::remove_dir_all(dir).ok();
 }
@@ -2724,4 +2727,45 @@ fn a_release_without_its_apk_opens_its_page() {
     t.press("Download and install");
     assert!(t.rec.last().starts_with("open https://github.com/"), "{}", t.rec.last());
     assert!(!t.exists("Downloading…"));
+}
+
+#[test]
+fn reviews_grow_with_points_that_become_due_while_they_last() {
+    let dir = tmp_dir("grow");
+    let t = due_reviews_setup(&dir.join("progress.json"));
+    // one of them is due only in 5 minutes
+    let later = t.app.state.borrow().progress.cards.keys().next().unwrap().clone();
+    t.app.state.borrow_mut().progress.cards.get_mut(&later).unwrap().due = clock::now_ms() + 5 * 60_000;
+    t.app.ui.invoke_go_home();
+    t.press("Start reviews");
+    assert!(t.exists("0 / 14"));
+    let a = t.correct_answer();
+    t.type_and_enter(&a);
+    t.go_on();
+    t.app.tick();
+    assert!(t.exists("1 / 14"), "nothing new yet");
+    clock::advance(6 * 60_000);
+    t.app.tick();
+    assert!(t.exists("1 / 15"), "it joined the reviews");
+    t.finish_quiz(&[]);
+    assert_eq!(t.app.ui.get_quiz().done, 15);
+    clock::reset();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn thinking_time_stops_while_the_app_is_in_the_background() {
+    let t = setup();
+    start_lesson_quiz(&t);
+    clock::advance(2_000);
+    on_pause(); // screen off
+    clock::advance(10 * 60_000);
+    on_resume();
+    clock::advance(1_000);
+    let a = t.correct_answer();
+    t.type_and_enter(&a);
+    t.go_on();
+    let ms = t.app.state.borrow().progress.log[0].ms;
+    assert!((3_000..4_000).contains(&ms), "thought for {ms} ms");
+    clock::reset();
 }

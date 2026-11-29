@@ -310,7 +310,7 @@ impl VocabSession {
                 self.missed += 1;
             }
         } else if grade != 1 && card.last_review > 0 {
-            let delay = card.due - card.last_review;
+            let delay = (card.due - card.last_review).max(scheduler::RELEARN_DELAY);
             progress.vocab.insert(id.clone(), Card { due: now + delay, last_review: now, ..card });
         }
         progress.save();

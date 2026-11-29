@@ -350,7 +350,7 @@ impl Session {
             }
         } else if correct && card.last_review > 0 {
             // a missed point finally right: its (relearning) delay starts now, not at the miss
-            let delay = card.due - card.last_review;
+            let delay = (card.due - card.last_review).max(scheduler::RELEARN_DELAY);
             progress.cards.insert(pid.clone(), crate::store::Card { due: now + delay, last_review: now, ..card });
         }
         progress.save();
