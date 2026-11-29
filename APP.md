@@ -85,7 +85,9 @@ takes about 6 minutes (tokenization is cached in `data/build/tokens.pkl`).
   per day": 5/10/20; levels from "Start lessons at"). A lesson shows each word (furigana, reading,
   meaning), then asks all of them forward, then in reverse. As for grammar, a card is graded on its
   first answer and an Again comes back at the end as practice. Answers are saved as they are given,
-  so leaving halfway just leaves the rest due. The review reminder counts word cards too.
+  so leaving halfway just leaves the rest due. Word reviews have their own reminder. Every answer
+  is logged in `vocab_log` like grammar answers (rating = the grade, thinking time = card shown →
+  "Show answer", level before, practice repeats flagged).
 
 ### Quiz and reviews (`core/src/session.rs`)
 - The header counts points cleared (answered right); a missed point counts once it is cleared.
@@ -95,6 +97,15 @@ takes about 6 minutes (tokenization is cached in `data/build/tokens.pkl`).
 - A right answer is rated Again / Hard / Good / Easy (`Session::rate`, buttons in place of Next,
   two rows below 400 px; Enter doesn't skip it). The rating is only logged: the schedule is that of
   a right answer whatever the rating. A wrong (or retried) answer goes on with Next, logged as Again.
+- Every time a point is seen it is logged (repeats after a miss as `practice`), with the thinking
+  time (`clock::ThinkTimer`: sentence shown → first Check, without the time the app spent in the
+  background: Android's pause/resume call `on_pause`/`on_resume`).
+- A point is scheduled when it is cleared: first try right, at that answer; missed, its relearning
+  delay starts when it is finally answered right, not at the miss (same for word cards).
+- Reviews grow while they last (grammar and words, not lessons): what becomes due meanwhile is added
+  at the end (`Session::add_due`, `VocabSession::add_due`), on each answer, every 30 s
+  (`TICK_SECS`), on resume and when paused reviews are resumed. A point still waiting in the session
+  isn't added twice; one cleared earlier and due again is a new review, graded again.
 - Answer field: romaji is converted to kana (`core/src/kana.rs`); the field keeps what was typed and
   the kana preview is drawn in the blank. The keyboard's composition (Japanese IME, before Enter) is
   shown in the blank too and checked on Check (`AnswerField` in `app.slint`, `with_composition`,
@@ -153,9 +164,14 @@ reviews, lesson quiz and pre-reset reviews excluded), progress pies per level, c
 
 ### Settings
 Language (en/fr, everything follows), furigana, translation before answering, romaji conversion,
-reminders, vibration, daily goal, start of the day (hour 0-23, `Settings::day_start`: the daily
+reminders (grammar and words separately), vibration, daily goal, start of the day (hour 0-23, `Settings::day_start`: the daily
 goal, streak, activity calendar and forecast all use `clock::study_day`), start level, target
-retention, backup (export/import progress, export reports), reset all.
+retention, backup (export/import progress, export reports), answer history (CSV), reset all.
+
+### Answer history (`core/src/export.rs`)
+Settings → "Grammar (CSV)" / "Words (CSV)" share the log as CSV (one row per answer, oldest first:
+card, UTC time, ms, thinking time, rating, level before, practice; plus sentence and typed answer
+for grammar, side for words). Unknown values (older entries) are empty.
 
 ### Reports
 "Report" in the quiz (a sentence: `REPORT_REASONS`) and in lessons (the point's explanation and
@@ -163,7 +179,9 @@ examples: `LESSON_REPORT_REASONS`, stored with `sentence` 0): a reason and a not
 `Progress.reports` (kept across resets, merged on import). Settings → "Share reports" writes a
 readable JSON (sentence, translations, answers and what was typed; for a lesson, its explanation and
 examples) and opens Android's share menu with it (`Share.java`, served by the `SharedFiles`
-provider), to send or save. Fix a misleading Tatoeba English translation in
+provider), to send or save. The share menu tells which file went somewhere (`Share.Chosen` leaves
+its name in `files/share-result.txt`, read by `check_share_result` on resume): after the reports,
+the app asks whether to delete them. Fix a misleading Tatoeba English translation in
 `pipeline/en_fixes.tsv`.
 
 ### Backup
@@ -172,7 +190,9 @@ Export/import through Android's file picker (`Backup.java`). The picker leaves
 app resumes. Import keeps the previous file as `progress.json.before-import`.
 
 ### Reminders (`core/src/reminder.rs`, `ReviewReminder.java`)
-One alarm at the next due time, a notification with the count; dismissed when the app opens.
+Two reminders, grammar and words, each with its own setting, alarm, notification and Android channel
+(`Reminder` in lib.rs; the grammar one keeps the old alarm and preferences): one alarm at the next due
+time, a notification with the count; dismissed when the app opens.
 
 ### Dictionary chips
 After answering, the sentence's words (dictionary forms) as chips; a tap opens Takoboto (app via the
