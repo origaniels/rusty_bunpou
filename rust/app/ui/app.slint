@@ -506,6 +506,8 @@ component Pill inherits Rectangle {
 component Card inherits Rectangle {
     background: Theme.card;
     border-radius: 18px;
+    // the layout audit checks that what a card holds stays inside it
+    accessible-role: groupbox; accessible-label: "card";
 }
 
 component TopBar inherits Rectangle {
@@ -715,7 +717,9 @@ component Scroller inherits ScrollView {
     content-width: self.visible-width;
     content-height: col.preferred-height;
     col := VerticalLayout {
-        width: root.visible-width;
+        // a readable column on a tablet or a phone held sideways
+        width: min(root.visible-width, 680px);
+        x: (root.visible-width - self.width) / 2;
         padding-left: root.pad; padding-right: root.pad; padding-top: 8px; padding-bottom: 24px;
         spacing: root.spacing;
         @children
@@ -770,6 +774,8 @@ export component AppWindow inherits Window {
     in property <[DayCell]> activity;
     in property <[ForecastBar]> forecast;
     in property <int> forecast-max: 1;
+    /// reviews in the next 7 days (0: the chart says nothing is coming)
+    in property <int> forecast-total;
     in property <[Leech]> leeches;
 
     callback start-learn();
@@ -1388,8 +1394,9 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             padding: 16px; spacing: 10px;
                             Text { text: @tr("Upcoming reviews"); font-size: 17px * Theme.text-scale; font-weight: 600; color: Theme.fg; wrap: word-wrap; }
+                            if root.forecast-total == 0: Text { text: @tr("No reviews in the next 7 days."); font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
                             HorizontalLayout {
-                                spacing: 6px; height: 120px;
+                                spacing: 2px; height: 120px;
                                 for b in root.forecast: VerticalLayout {
                                     horizontal-stretch: 1; spacing: 4px; alignment: end;
                                     // only days with reviews get a number
@@ -1403,7 +1410,8 @@ export component AppWindow inherits Window {
                                             background: b.count > 0 ? #3987e5 : #34323f;
                                         }
                                     }
-                                    FitText { text: b.label; font-size: 12px * Theme.text-scale; color: Theme.muted; horizontal-alignment: center; }
+                                    // seven side by side: grows less with the phone's font size
+                                    FitText { text: b.label; font-size: 12px * min(Theme.text-scale, 1.15); color: Theme.muted; horizontal-alignment: center; }
                                 }
                             }
                         }
@@ -1439,15 +1447,18 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             padding: 16px; spacing: 14px;
                             Text { text: @tr("Progress: {} / {} learned", root.home.learned, root.home.total); font-size: 17px * Theme.text-scale; font-weight: 600; color: Theme.fg; wrap: word-wrap; }
-                            HorizontalLayout {
+                            pies := HorizontalLayout {
                                 spacing: 4px;
+                                // as big as fits: five side by side even on the narrowest screen
+                                property <length> size: clamp((self.width - 4 * self.spacing) / max(1, root.level-pies.length), 24px, 58px);
                                 for pie in root.level-pies: VerticalLayout {
-                                    spacing: 6px;
+                                    spacing: 6px; horizontal-stretch: 1;
                                     FitText { text: pie.name; font-size: 15px * Theme.text-scale; font-weight: 700; color: Theme.fg; horizontal-alignment: center; }
                                     HorizontalLayout {
                                         alignment: center;
                                         Rectangle {
-                                            width: 58px; height: 58px;
+                                            width: pies.size; height: pies.size;
+                                            accessible-role: image; accessible-label: pie.name + " " + pie.learned + " / " + pie.total;
                                             for sl in pie.slices: Path {
                                                 width: parent.width; height: parent.height;
                                                 viewbox-width: 100; viewbox-height: 100;
@@ -1461,11 +1472,12 @@ export component AppWindow inherits Window {
                                 }
                             }
                             // legend (identity is never color-alone: every stage is named)
-                            for row in [[0, 1, 2], [3, 4, 5]]: HorizontalLayout {
+                            // three columns, or two on a narrow screen
+                            for row in (self.width < 330px * Theme.text-scale ? [[0, 1], [2, 3], [4, 5]] : [[0, 1, 2], [3, 4, 5]]): HorizontalLayout {
                                 spacing: 8px;
                                 for i in row: HorizontalLayout {
-                                    // equal-width columns so both legend rows line up
-                                    spacing: 6px; width: (parent.width - 16px) / 3;
+                                    // equal-width columns so the legend rows line up
+                                    spacing: 6px; width: (parent.width - 8px * (row.length - 1)) / row.length;
                                     Rectangle { width: 12px; height: 12px; y: (parent.height - self.height) / 2; border-radius: 6px; background: root.stage-colors[i]; }
                                     FitText { text: [@tr("New"), @tr("Beginner"), @tr("Adept"), @tr("Seasoned"), @tr("Expert"), @tr("Mastered")][i]; font-size: 13px * Theme.text-scale; color: Theme.fg; vertical-alignment: center; }
                                 }
@@ -1480,8 +1492,9 @@ export component AppWindow inherits Window {
                             for pie in root.level-pies: VerticalLayout {
                                 spacing: 6px;
                                 FitText { text: "JLPT " + pie.name; font-size: 15px * Theme.text-scale; font-weight: 700; color: Theme.accent; }
-                                HorizontalLayout {
-                                    for i in 6: VerticalLayout {
+                                // six stages side by side, or two rows of three on a narrow screen
+                                for row in (self.width < 330px * Theme.text-scale ? [[0, 1, 2], [3, 4, 5]] : [[0, 1, 2, 3, 4, 5]]): HorizontalLayout {
+                                    for i in row: VerticalLayout {
                                         horizontal-stretch: 1;
                                         // the color dot sits by the number so the stage name gets the whole column
                                         HorizontalLayout {

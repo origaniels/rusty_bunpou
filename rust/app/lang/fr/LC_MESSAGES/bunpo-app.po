@@ -252,6 +252,9 @@ msgstr "Plus"
 msgid "Upcoming reviews"
 msgstr "Révisions à venir"
 
+msgid "No reviews in the next 7 days."
+msgstr "Aucune révision dans les 7 prochains jours."
+
 msgid "Leeches"
 msgstr "Points difficiles"
 

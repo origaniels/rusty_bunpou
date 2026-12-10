@@ -782,6 +782,7 @@ fn refresh_stats(ui: &AppWindow, content: &Content, st: &State, now: i64) {
     let today = bunpo_core::clock::study_day(now, st.progress.settings.day_start);
     let fc = stats::forecast(&st.progress, now, 7);
     ui.set_forecast_max(fc.iter().copied().max().unwrap_or(0).max(1) as i32);
+    ui.set_forecast_total(fc.iter().copied().sum::<usize>() as i32);
     ui.set_forecast(model(
         fc.iter()
             .enumerate()

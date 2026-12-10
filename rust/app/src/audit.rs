@@ -147,7 +147,19 @@ pub fn audit(ui: &AppWindow, opts: Options) -> Vec<String> {
     // the answer field and what sits in its row (Check / Next) must stay above the keyboard
     let input_rows: Vec<(f32, f32)> = els.iter().filter(|e| e.role == AccessibleRole::TextInput).map(|e| (e.y, e.bottom())).collect();
     let in_view = |e: &El| e.y >= -0.5 && e.bottom() <= wh + 0.5;
+    let is_card = |e: &El| e.role == AccessibleRole::Groupbox && e.label == "card";
+    let cards: Vec<&El> = els.iter().filter(|e| is_card(e)).collect();
     for e in &els {
+        // what starts inside a card must end inside it (a row too wide for a narrow screen)
+        if !is_card(e) && !e.in_bar {
+            let (cx, cy) = (e.x + 1.0, e.y + e.h / 2.0);
+            let card = cards.iter().filter(|c| cx >= c.x && cx <= c.right() && cy >= c.y && cy <= c.bottom()).last();
+            if let Some(c) = card {
+                if e.right() > c.right() + 0.5 || e.bottom() > c.bottom() + 0.5 {
+                    issues.push(format!("sticks out of its card ({}): {}", c.short(), e.short()));
+                }
+            }
+        }
         if e.x < -0.5 || e.right() > ww + 0.5 {
             issues.push(format!("off-screen (window {ww:.0} wide): {}", e.short()));
         }
@@ -161,7 +173,8 @@ pub fn audit(ui: &AppWindow, opts: Options) -> Vec<String> {
             issues.push(format!("tap target too small: {}", e.short()));
         }
         let in_input_row = input_rows.iter().any(|(top, bottom)| e.y < *bottom && e.bottom() > *top);
-        if kb > 0.0 && in_input_row && e.bottom() > wh - kb + 0.5 {
+        // (what sits in the answer's bar: content scrolling behind it may well go under the keyboard)
+        if kb > 0.0 && in_input_row && (e.in_bar || e.role == AccessibleRole::TextInput) && e.bottom() > wh - kb + 0.5 {
             issues.push(format!("hidden by the keyboard ({kb:.0} high): {}", e.short()));
         }
     }

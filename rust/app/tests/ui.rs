@@ -974,7 +974,9 @@ fn check_every_screen_at(width: f32, french: bool, text_scale: f32) {
         t.app.ui.set_quiz(q);
         check("quiz, longest hint");
         let text = ElementHandle::find_by_accessible_label(&t.app.ui, &longest).next().expect("hint text");
-        assert!(text.size().height > 25.0, "a hint this long wraps: {longest}");
+        if width < 500.0 {
+            assert!(text.size().height > 25.0, "a hint this long wraps: {longest}");
+        }
     }
     t.app.ui.invoke_go_home();
     check("home with a lesson quiz to resume");
@@ -1169,6 +1171,38 @@ fn tmp_dir(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+// the smallest width Android allows (a small phone, or a bigger one with "display size" at the max)
+#[test]
+fn every_screen_fits_smallest_phone_english() {
+    check_every_screen(320.0, false);
+}
+
+#[test]
+fn every_screen_fits_smallest_phone_french() {
+    check_every_screen(320.0, true);
+}
+
+#[test]
+fn every_screen_fits_large_text_smallest_phone_english() {
+    check_every_screen_at(320.0, false, MAX_TEXT_SCALE);
+}
+
+#[test]
+fn every_screen_fits_large_text_smallest_phone_french() {
+    check_every_screen_at(320.0, true, MAX_TEXT_SCALE);
+}
+
+// a tablet, or a phone held sideways
+#[test]
+fn every_screen_fits_tablet_english() {
+    check_every_screen(800.0, false);
+}
+
+#[test]
+fn every_screen_fits_tablet_french() {
+    check_every_screen_at(800.0, true, MAX_TEXT_SCALE);
 }
 
 #[test]
