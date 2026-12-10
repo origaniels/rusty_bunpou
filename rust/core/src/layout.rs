@@ -186,7 +186,10 @@ pub fn layout(s: &Sentence, max_width: f32, m: Metrics, mode: ClozeMode, typed: 
         let (text, ruby, cloze) = (text.clone(), ruby.clone(), *cloze);
         if cloze && mode == ClozeMode::Blank {
             if !blank_added {
-                let w = (text_width(typed, m.font) + 2.0 * pad).max(m.font * 3.0).min(max_width);
+                // (leaving room for a closing punctuation mark, which can't start the next line)
+                let next_closes = ps[i + 1..].iter().find(|p| !p.cloze).is_some_and(|p| p.text.starts_with(|c| NO_LINE_START.contains(c)));
+                let room = if next_closes { max_width - m.font } else { max_width };
+                let w = (text_width(typed, m.font) + 2.0 * pad).max(m.font * 3.0).min(room);
                 units.push(Unit { items: vec![], width: w, is_blank: true, blank_w: w });
                 blank_added = true;
             }
@@ -405,6 +408,22 @@ mod tests {
             let shown = layout(s, 2000.0, m, ClozeMode::Revealed, "");
             assert_eq!(blank.height, shown.height, "{}", s.ja);
         }
+    }
+
+    #[test]
+    fn a_long_typed_answer_leaves_room_for_the_full_stop() {
+        let c = Content::bundled();
+        let m = Metrics::new(24.0, true);
+        let mut n = 0;
+        for s in c.points.iter().flat_map(|p| &p.sentences).filter(|s| s.ja.chars().nth(s.cloze[1]) == Some('。')) {
+            let l = layout(s, 200.0, m, ClozeMode::Blank, "ながいながいながいながいながいこたえ");
+            assert!(l.cloze.x + l.cloze.w <= 200.0 + 0.5, "{}", s.ja);
+            for g in &l.glyphs {
+                assert!(g.x + g.w <= 200.0 + 0.5, "{} overflows", s.ja);
+            }
+            n += 1;
+        }
+        assert!(n > 100);
     }
 
     #[test]
