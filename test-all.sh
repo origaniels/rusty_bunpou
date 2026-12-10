@@ -24,6 +24,10 @@ if [[ "${1:-}" == --e2e* ]]; then
   rust/e2e/tour.sh "" fr
   echo "### android layout tour with the phone's largest font size"
   FONT_SCALE=1.3 rust/e2e/tour.sh "" fr
+  echo "### android layout tour on other screens: smallest phone (320 dp, largest font), tablet, sideways"
+  SCREEN=720x1280@360 FONT_SCALE=1.3 rust/e2e/tour.sh "" fr
+  SCREEN=1600x2560@320 rust/e2e/tour.sh "" en
+  SCREEN=2400x1080@420 rust/e2e/tour.sh "" en
   echo "### android flows (app killed mid-review, Japanese keyboard)"
   rust/e2e/flows.sh
   if [[ "$1" == "--e2e-full" ]]; then
