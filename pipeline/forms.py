@@ -204,7 +204,7 @@ def display_forms(pid: str, title: str) -> list[str]:
 
 # points where politeness is the point: the other politeness gets a hint, not a pass
 POLITENESS_POINTS = {"da", "desu", "deshita", "datta", "masu", "masen", "mashita", "masendeshita", "mashou",
-                     "mashouka", "masenka", "nai", "ta", "volitional", "sonkeigo_verbs", "kenjougo_verbs",
+                     "mashouka", "masenka", "nai", "ta", "volitional", "deshou", "darou", "sonkeigo_verbs", "kenjougo_verbs",
                      "o_ni_naru", "o_suru", "o_kudasai_keigo"}
 
 # what may follow a blank that ends the sentence (both politeness levels fit there)

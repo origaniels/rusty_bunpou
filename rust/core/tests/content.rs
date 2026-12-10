@@ -164,7 +164,8 @@ fn almost_hints_on_real_answers() {
             let i = ps.iter().position(|(_, k)| k == "p").unwrap();
             let typed: String = ps.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, (k, _))| k.as_str()).collect();
             if s.answers.iter().all(|a| normalize(a) != normalize(&typed)) {
-                assert_eq!(nudge(s, &typed), Some(Nudge::Particle), "{typed} for {}", s.ja);
+                // (or another form of the point: ため for ために)
+                assert!(matches!(nudge(s, &typed), Some(Nudge::Particle | Nudge::Variant)), "{typed} for {}", s.ja);
                 particle += 1;
             }
         }
@@ -191,7 +192,12 @@ fn another_point_that_fits_gets_a_nuance_hint_that_keeps_the_answer_hidden() {
             let (en, fr) = p.nuance.as_ref().unwrap_or_else(|| panic!("{} has alternatives but no nuance text", p.id));
             for alt in &s.alts {
                 assert!(s.answers.iter().all(|a| normalize(a) != normalize(alt)), "{alt} is also accepted in {}", s.ja);
-                assert_eq!(nudge(s, alt), Some(Nudge::Nuance), "{alt} in {}", s.ja);
+                // (でしょう / だろう differ in politeness: that hint says more)
+                let want = if s.polite.contains(alt) { Nudge::Politeness { polite: bunpo_core::hints::is_polite(&s.answer()) } } else { Nudge::Nuance };
+                assert_eq!(nudge(s, alt), Some(want), "{alt} in {}", s.ja);
+                if s.polite.contains(alt) {
+                    assert!(p.polite_matters, "{}: {alt} would count as right", p.id);
+                }
                 n += 1;
             }
             for a in &s.answers {
