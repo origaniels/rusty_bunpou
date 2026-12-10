@@ -45,13 +45,16 @@ examples (`extra_examples.py`) and the French texts (`fr/`).
 
 A **point**: `id` (never rename: progress is keyed by it), `level`, `title`, `meaning`, `structure`,
 `explanation`, `fr` (French texts), `nuance` (EN/FR, for points that have look-alikes, see Hints),
-`sentences`.
+`also` (its other forms, shown under the title: titles with a slash keep their first form),
+`polite_matters` (politeness is what the point is about), `sentences`.
 
 A **sentence**: `ja`, `en`, `fr`, `furi` (furigana segments), `cloze` (character offsets of the
 blank), `answers` (accepted answers: surface, reading, variants), `hint` (dictionary form + form tags
 for verb points, e.g. `話す（はなす） · polite, past`), `words` (dictionary forms for the lookup
 chips), `parts` (the answer's tokens: particle / conjugating / other), `alts` (answers using a point
-with the same meaning but another nuance), attribution fields (Tatoeba id and owner, or
+with the same meaning but another nuance), `variants` (the answer in another form of the same point,
+from `pipeline/forms.py`: を契機に for をきっかけに, ちゃう for てしまう), `polite` (the answer in the other
+politeness, only where the blank ends the sentence), attribution fields (Tatoeba id and owner, or
 `src="app"`).
 
 The content is embedded with `include_str!`: rebuild the APK after regenerating it. A content build
@@ -123,13 +126,22 @@ takes about 6 minutes (tokenization is cached in `data/build/tokens.pkl`).
   or editing the field = typo fix (a right answer then counts as right).
 - Tapping the sentence (accessible label "Answer here") focuses the field and brings the keyboard
   back if Back hid it (`open-keyboard` in `AnswerField`); not once the answer is right.
-- Check is disabled while the field is empty; the clear button is hidden once the answer is right.
+- With the field empty, Check asks "Show answer" for 3 s; a second tap gives up (`Session::give_up`):
+  a wrong answer, no Typo, and typing the answer afterwards is a retry. The clear button is hidden
+  once the answer is right.
+- The answer in the other politeness (`polite`) counts as right, with a note saying the sentence uses
+  the other form, unless the point is about politeness (`polite_matters`): then it gets a hint.
 - Leaving a quiz keeps it (`Progress.paused`, saved after every answer): Home offers "Resume reviews
   (N left)" / "Resume the lesson quiz". An answer checked but not moved past counts when leaving.
 - After answering: Grammar note, Report, dictionary chips, haptics (see below).
 
 ### "Almost" hints (`core/src/hints.rs`)
-A wrong answer that is nearly right gets a hint and a free retry (once per item) instead of a verdict:
+A wrong answer that is nearly right gets a hint instead of a verdict. A slip (particle, form) gets one
+free retry per item; what isn't a mistake (another form, another point that fits, politeness where it
+is the point) gets its hint every time:
+- **Variant**: another form of the point being practised (`variants`), also with a particle in front
+  (をぬきで for ぬきに). Forms are listed per point in `pipeline/forms.py`.
+- **Politeness**: right but for ます/です where the point is about politeness; says which one.
 - **Particle**: the expected answer with one particle dropped, added or swapped (uses `parts`; never
   for an answer that is only particles).
 - **Form**: the right word (same stem as the hint's dictionary form) in another form; the hint names
@@ -137,7 +149,8 @@ A wrong answer that is nearly right gets a hint and a free retry (once per item)
 - **Nuance**: another grammar point that fits the sentence (`alts`): the hint describes what the
   expected point adds (`nuance`), without the answer. Groups and their context rules are in
   `pipeline/alternatives.py` (から/ので, けど/が/のに, the "must" forms, かもしれない/でしょう/だろう,
-  ようだ/みたい/らしい, おかげで/せいで, ないで/ずに, …). A swap is only listed where it is grammatical;
+  ようだ/みたい/らしい, おかげで/せいで, ないで/ずに, 上は/以上/からには, にかかわらず/を問わず, にくい/づらい,
+  しかない/ほかない, …). A swap is only listed where it is grammatical;
   add a rule and a test when a group gets a new exception.
 
 ### Scheduling (`core/src/fsrs.rs`, `store.rs`)
@@ -163,7 +176,7 @@ Streak and a 15-week activity calendar, 7-day review forecast, leeches (3 wrong 
 reviews, lesson quiz and pre-reset reviews excluded), progress pies per level, counts per SRS stage.
 
 ### Settings
-Language (en/fr, everything follows), furigana, translation before answering, romaji conversion,
+In five cards (`Section`): Display, Daily study, Reminders, Your data, About. Language (en/fr, everything follows), furigana, translation before answering, romaji conversion,
 reminders (grammar and words separately), vibration, daily goal, start of the day (hour 0-23, `Settings::day_start`: the daily
 goal, streak, activity calendar and forecast all use `clock::study_day`), start level, target
 retention, backup (export/import progress, export reports), answer history (CSV), reset all.
@@ -243,7 +256,8 @@ translations: `pipeline/fr/sentences_n*.tsv` (`id<TAB>Japanese<TAB>French`, the 
 ## Common changes
 
 - **A UI string**: add it with `@tr` and its msgid/msgstr in the `.po`; run the UI tests (they check
-  French exists and every screen still fits at 360 px, in both languages, at the largest text size).
+  French exists and every screen still fits from 320 to 800 px, in both languages, at the largest
+  text size).
 - **A new screen element**: one-line texts that could be squeezed use `FitText` (it reports itself
   when cut); fixed bars and dialogs carry `accessible-role: groupbox` with label `bar` / `dialog` so
   the layout audit treats them right; give buttons an accessible label (tests press them by label).

@@ -10,7 +10,7 @@
 |---|---|---|
 | `pipeline/tests` (pytest) | host | grammar matchers (and look-alikes they must reject), readings, furigana, accepted answers, answer parts, alternative answers fitting their context |
 | `rust/core` (cargo test) | host | kana input, FSRS and scheduling, SRS simulations over months, sessions (typo fixes, free retries, resume), "almost" hints on every real answer, furigana line layout of every sentence, stats, storage, import/export |
-| `rust/app/tests/ui.rs` | host, headless | the real Slint UI driven through its accessibility tree: every flow (lessons, quizzes, reviews, resume, settings, backup, reports, stats, hints, dictionary chips, haptics, the Japanese keyboard's composition), and the **layout audit** on every screen and state at 411 and 360 px wide, in English and French, at normal and at the largest font size |
+| `rust/app/tests/ui.rs` | host, headless | the real Slint UI driven through its accessibility tree: every flow (lessons, quizzes, reviews, resume, settings, backup, reports, stats, hints, dictionary chips, haptics, the Japanese keyboard's composition), and the **layout audit** on every screen and state at 320, 360, 411 and 800 px wide, in English and French, at normal and at the largest font size |
 | `rust/e2e/run.sh` | emulator | a learner's first two weeks, in English and French: settings, a lesson, its quiz, then five reminder cycles with the emulator clock moved forward (notification shown, opened, dismissed; intervals 4h → 8h → 1d → 3d → FSRS) |
 | `rust/e2e/tour.sh` | emulator | every screen and state (dialogs, keyboard open, wrong and right answers, long pages scrolled through), audited **on the device** with its real fonts, in English and French, and with the phone's font size at "Largest" (`FONT_SCALE=1.3`) |
 | `rust/e2e/flows.sh` | emulator | reviews left halfway while Android kills the app (answers kept, resume where it stopped); the Japanese keyboard (composed kana shown in the blank and checked once, with or without confirming first) |
@@ -27,13 +27,17 @@ hit, the app survives and the layout holds.
 `rust/app/src/audit.rs` looks at what is on screen as laid out right now (headless with the test
 fonts, or on the device with the real ones) and reports:
 
-- a label (button, text, field) sticking out of the window, or out of the screen's top or bottom
-  for dialogs;
+- a label (button, text, field, picture) sticking out of the window, or out of the screen's top or
+  bottom for dialogs (a text in a scrolling dialog only has to start on screen);
+- a label sticking out of the card it is in (cards are groupboxes labelled `card`);
 - a one-line text that doesn't fit the room it was given (cut off or running into its neighbours):
   those texts are `FitText`, which flags itself "clipped" in its accessible description;
 - a button or switch smaller than 32 px, or overlapping another one;
 - two texts overlapping;
 - the answer field or its button hidden by the on-screen keyboard.
+
+The emulator tour also runs on other screens (`SCREEN=WxH@dpi rust/e2e/tour.sh`, set with `wm size` /
+`wm density`): 320 dp at the largest font, a tablet, and a phone held sideways.
 
 Content scrolled under a fixed bar (top bar, menu bar, button rows) or behind an open dialog is
 ignored, since it is hidden there.
