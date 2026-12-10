@@ -71,6 +71,10 @@ pub struct Session {
     /// The user gave up (asked for the answer without answering): wrong, and no typo fix.
     #[serde(skip)]
     pub gave_up: bool,
+    /// The answer was right but for the politeness (行く for 行きます at the end of the sentence),
+    /// which doesn't matter for this point: it counts as right.
+    #[serde(skip)]
+    pub other_politeness: bool,
     /// Thinking time of the current item (to its first check), without background time; not
     /// timed just after resuming a saved quiz until [`Session::start_clock`].
     #[serde(skip)]
@@ -115,6 +119,7 @@ impl Session {
             nudge: None,
             nudged: false,
             gave_up: false,
+            other_politeness: false,
             timer: ThinkTimer::default(),
         };
         s.advance(content, progress);
@@ -163,6 +168,7 @@ impl Session {
         self.nudge = None;
         self.nudged = false;
         self.gave_up = false;
+        self.other_politeness = false;
         self.start_clock();
         // reviews: whatever became due meanwhile joins the queue (and keeps them from ending)
         self.grow(content, progress, now_ms());
@@ -289,14 +295,21 @@ impl Session {
         }
         self.timer.stop(now_ms());
         self.last_answer = self.input.clone();
-        let ok = s.answers.iter().any(|a| kana::normalize(a) == norm);
+        let p = content.get(self.point.as_deref().unwrap_or_default());
+        let polite_matters = p.is_some_and(|p| p.polite_matters);
+        // the other politeness where it doesn't matter (行く for 行きます at the end): right
+        self.other_politeness = !polite_matters && crate::hints::other_politeness(s, &self.input);
+        let ok = s.answers.iter().any(|a| kana::normalize(a) == norm) || self.other_politeness;
         self.nudge = None;
-        if !ok && !self.nudged {
-            // almost right: say what to look at and let them try again, once per item
+        if !ok {
+            // almost right: say what to look at and let them try again; once per item for a
+            // slip, every time for what isn't a mistake (another form, another point that fits)
             if let Some(n) = crate::hints::nudge(s, &self.input) {
-                self.nudge = Some(n);
-                self.nudged = true;
-                return true;
+                if n.is_free() || !self.nudged {
+                    self.nudged |= !n.is_free();
+                    self.nudge = Some(n);
+                    return true;
+                }
             }
         }
         self.verdict = Some(if ok { Verdict::Correct } else { Verdict::Wrong });

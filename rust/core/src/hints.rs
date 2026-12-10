@@ -30,6 +30,30 @@ pub enum Nudge {
     Form(Vec<Aspect>),
     /// another grammar point that fits here too: possible, but not the one being practised
     Nuance,
+    /// the point being practised, in another of its forms (を機に for をきっかけに)
+    Variant,
+    /// right but for the politeness, where politeness is the point; `polite`: the expected answer is
+    /// the polite one
+    Politeness { polite: bool },
+}
+
+impl Nudge {
+    /// Not a mistake (another form, another point that fits, the other politeness): the hint can
+    /// come again; the others give one free retry per item.
+    pub fn is_free(&self) -> bool {
+        matches!(self, Nudge::Nuance | Nudge::Variant | Nudge::Politeness { .. })
+    }
+}
+
+/// `typed` (kana) is the answer in the other politeness (see `Sentence::polite`).
+pub fn other_politeness(s: &Sentence, typed: &str) -> bool {
+    let t = normalize(typed);
+    !t.is_empty() && s.polite.iter().any(|a| normalize(a) == t)
+}
+
+/// Whether a kana answer is in the polite style (ます / です).
+pub fn is_polite(k: &str) -> bool {
+    ["ます", "まし", "ませ", "です", "でし"].iter().any(|e| k.contains(e))
 }
 
 /// The hint for a wrong answer (`typed`, kana), if it is "almost" right.
@@ -37,6 +61,16 @@ pub fn nudge(s: &Sentence, typed: &str) -> Option<Nudge> {
     let t = normalize(typed);
     if t.is_empty() || s.answers.iter().any(|a| normalize(a) == t) {
         return None;
+    }
+    // another form of the point, maybe with a particle the sentence has elsewhere (をぬきで for ぬきに)
+    let is_variant = |t: &str| s.variants.iter().any(|a| normalize(a) == t);
+    let without_particle = PARTICLES.iter().filter_map(|p| t.strip_prefix(p)).any(|rest| !rest.is_empty() && is_variant(rest));
+    if is_variant(&t) || without_particle {
+        return Some(Nudge::Variant);
+    }
+    if other_politeness(s, &t) {
+        let expected = s.answers.iter().map(|a| normalize(a)).find(|a| a.chars().all(crate::kana::is_kana)).unwrap_or_default();
+        return Some(Nudge::Politeness { polite: is_polite(&expected) });
     }
     if s.alts.iter().any(|a| normalize(a) == t) {
         return Some(Nudge::Nuance);
@@ -130,7 +164,7 @@ fn stem(word: &str) -> Option<String> {
 /// [past, polite, て-form, negative] of a kana answer.
 fn features(k: &str) -> [bool; 4] {
     let past = ["ました", "でした", "かった"].iter().any(|e| k.contains(e)) || k.ends_with('た') || k.ends_with('だ');
-    let polite = ["ます", "まし", "ませ", "です", "でし"].iter().any(|e| k.contains(e));
+    let polite = is_polite(k);
     let te = k.ends_with('て') || k.ends_with('で');
     let negative = ["ない", "なかっ", "ません", "ず"].iter().any(|e| k.contains(e));
     [past, polite, te, negative]
@@ -172,6 +206,30 @@ mod tests {
         assert_eq!(nudge(&s, "ので"), Some(Nudge::Nuance));
         assert_eq!(nudge(&s, "node"), Some(Nudge::Nuance), "romaji too");
         assert_eq!(nudge(&s, "けど"), None);
+    }
+
+    #[test]
+    fn another_form_of_the_point() {
+        let mut s = sentence(&["抜きに", "ぬきに"], None, &[("ぬき", "o"), ("に", "p")]);
+        s.variants = vec!["ぬきで".into(), "抜きで".into()];
+        assert_eq!(nudge(&s, "ぬきで"), Some(Nudge::Variant));
+        assert_eq!(nudge(&s, "抜きで"), Some(Nudge::Variant), "in kanji");
+        assert_eq!(nudge(&s, "nukide"), Some(Nudge::Variant), "in romaji");
+        assert_eq!(nudge(&s, "をぬきで"), Some(Nudge::Variant), "with a particle in front");
+        assert_eq!(nudge(&s, "をぬきに"), Some(Nudge::Particle), "the right form, an extra particle");
+        assert!(Nudge::Variant.is_free() && Nudge::Nuance.is_free() && !Nudge::Particle.is_free());
+    }
+
+    #[test]
+    fn the_other_politeness() {
+        let mut s = sentence(&["行きます", "いきます"], Some("行く（いく） · polite"), &[("いき", "v"), ("ます", "v")]);
+        s.polite = vec!["いく".into()];
+        assert!(other_politeness(&s, "iku") && other_politeness(&s, "いく"));
+        assert!(!other_politeness(&s, "いきます") && !other_politeness(&s, ""));
+        assert_eq!(nudge(&s, "いく"), Some(Nudge::Politeness { polite: true }));
+        let mut s = sentence(&["学生だ", "がくせいだ"], None, &[]);
+        s.polite = vec!["がくせいです".into()];
+        assert_eq!(nudge(&s, "がくせいです"), Some(Nudge::Politeness { polite: false }));
     }
 
     #[test]

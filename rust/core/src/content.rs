@@ -50,6 +50,13 @@ pub struct Sentence {
     /// but not the point being practised.
     #[serde(default)]
     pub alts: Vec<String>,
+    /// The answer with another form of the same point (をきっかけに for を契機に, ちゃう for てしまう):
+    /// not a mistake, a hint that the sentence uses another form.
+    #[serde(default)]
+    pub variants: Vec<String>,
+    /// The answer (kana) in the other politeness (行く for 行きます), where the blank ends the sentence.
+    #[serde(default)]
+    pub polite: Vec<String>,
 }
 
 impl Sentence {
@@ -171,6 +178,13 @@ pub struct GrammarPoint {
     /// What this point adds compared with others that could take its place (English, French).
     #[serde(default)]
     pub nuance: Option<(String, String)>,
+    /// Other forms of the point (〜を契機に, 〜を機に), shown under its title.
+    #[serde(default)]
+    pub also: Vec<String>,
+    /// Politeness is what the point is about (ます, です, the casual forms): an answer in the other
+    /// politeness gets a hint instead of counting as right.
+    #[serde(default)]
+    pub polite_matters: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
