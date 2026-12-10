@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("bunpo-store-{}-{name}", std::process::id()));
+    // (a run long ago may have had the same process id)
+    let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d.join("progress.json")
 }
