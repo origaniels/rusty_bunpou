@@ -163,7 +163,10 @@ pub fn audit(ui: &AppWindow, opts: Options) -> Vec<String> {
         if e.x < -0.5 || e.right() > ww + 0.5 {
             issues.push(format!("off-screen (window {ww:.0} wide): {}", e.short()));
         }
-        if strict && (e.y < -0.5 || e.bottom() > wh - kb + 0.5) {
+        // (a long text may run on below a scrolling dialog's edge: only its start must show; a
+        // dialog too tall without scrolling pushes its buttons off, and those are checked whole)
+        let off_vertically = if is_control(e.role) { e.y < -0.5 || e.bottom() > wh - kb + 0.5 } else { e.y < -0.5 || e.y > wh - kb - 0.5 };
+        if strict && off_vertically {
             issues.push(format!("off-screen (window {wh:.0} high, keyboard {kb:.0}): {}", e.short()));
         }
         if e.clipped && in_view(e) {
@@ -174,7 +177,8 @@ pub fn audit(ui: &AppWindow, opts: Options) -> Vec<String> {
         }
         let in_input_row = input_rows.iter().any(|(top, bottom)| e.y < *bottom && e.bottom() > *top);
         // (what sits in the answer's bar: content scrolling behind it may well go under the keyboard)
-        if kb > 0.0 && in_input_row && (e.in_bar || e.role == AccessibleRole::TextInput) && e.bottom() > wh - kb + 0.5 {
+        // (the bar's own padding may go under it)
+        if kb > 0.0 && in_input_row && (e.in_bar || e.role == AccessibleRole::TextInput) && e.role != AccessibleRole::Groupbox && e.bottom() > wh - kb + 0.5 {
             issues.push(format!("hidden by the keyboard ({kb:.0} high): {}", e.short()));
         }
     }

@@ -3059,3 +3059,23 @@ fn a_point_shows_its_other_forms_under_its_title() {
     assert_eq!(p.title, "〜抜きで");
     assert!(p.also.contains(&"〜を抜きにして".to_string()));
 }
+
+#[test]
+fn the_report_dialog_fits_a_small_screen_with_the_largest_font() {
+    let mut p = Progress::in_memory();
+    p.settings.language = "fr".into();
+    let t = setup_with(p);
+    set_text_scale(&t.app.ui, MAX_TEXT_SCALE);
+    t.app.ui.window().set_size(slint::LogicalSize::new(320.0, 569.0)); // 720x1280 at 360 dpi
+    t.app.ui.invoke_start_learn();
+    for _ in 0..t.app.ui.get_lesson_count() {
+        t.app.ui.invoke_lesson_next();
+    }
+    assert_eq!(t.screen(), SCREEN_QUIZ);
+    t.type_and_enter("ぜんぜんちがう");
+    t.app.ui.invoke_open_report();
+    assert!(t.app.ui.get_show_report());
+    // its buttons on screen: the reasons scroll instead
+    audit_ok(&t, "report dialog, 320x569, French, largest font", true);
+    assert!(t.exists("Annuler") && t.exists("Enregistrer"));
+}

@@ -741,6 +741,8 @@ component Scroller inherits ScrollView {
     in property <length> spacing: 16px;
     content-width: self.visible-width;
     content-height: col.preferred-height;
+    /// how tall the content is (to size a dialog that scrolls only when it must)
+    out property <length> content-h: col.preferred-height;
     col := VerticalLayout {
         // a readable column on a tablet or a phone held sideways
         width: min(root.visible-width, 680px);
@@ -1150,7 +1152,8 @@ export component AppWindow inherits Window {
                 property <int> tick: root.focus-tick;
                 changed tick => { answer.focus-field(); }
                 init => { answer.focus-field(); }
-                QuizBar {
+                // a phone held sideways leaves little room above the keyboard: the answer first
+                if root.kb-height == 0 || root.height - root.kb-height > 240px: QuizBar {
                     title: root.quiz.title;
                     count: root.quiz.done + " / " + root.quiz.total;
                     progress: root.quiz.total > 0 ? root.quiz.done / root.quiz.total : 0;
@@ -1781,12 +1784,17 @@ export component AppWindow inherits Window {
             Rectangle {
                 // near the top, and moved up while the keyboard (for the note) is open so the
                 // buttons stay above it
-                x: 16px; width: parent.width - 32px; height: rbox.preferred-height;
-                y: root.kb-height > 0 ? max(8px, min(48px, parent.height - root.kb-height - self.height - 8px)) : 48px;
+                // as tall as it needs, up to the room there is: then the choices scroll and the
+                // buttons stay in view (a small screen with a large font)
+                x: 16px; width: parent.width - 32px;
+                height: min(rbody.content-h + 44px + 10px + 40px, parent.height - self.y - max(root.kb-height, root.safe-area-insets.bottom) - 8px);
+                y: root.kb-height > 0 ? max(8px, min(48px, parent.height - root.kb-height - (rbody.content-h + 94px) - 8px)) : min(48px, root.safe-area-insets.top + 8px);
                 background: Theme.card; border-radius: 20px;
                 TouchArea { }
-                rbox := VerticalLayout {
+                VerticalLayout {
                     padding: 20px; spacing: 10px;
+                    rbody := Scroller {
+                    pad: 0px; spacing: 10px; vertical-stretch: 1;
                     Text { text: root.report-lesson ? @tr("Report this lesson") : @tr("Report this sentence"); font-size: 20px * Theme.text-scale; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
                     Text { text: root.report-sentence; font-size: 16px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
                     for r[i] in (root.report-lesson ? [
@@ -1833,12 +1841,17 @@ export component AppWindow inherits Window {
                         text: @tr("Reports stay on this phone. Export them from Settings to send them.");
                         font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
                     }
-                    HorizontalLayout {
-                        spacing: 8px; alignment: end;
-                        Btn { text: @tr("Cancel"); clicked => { root.show-report = false; } }
-                        Btn {
-                            text: @tr("Save report"); primary: true; enabled: root.report-reason >= 0;
-                            clicked => { root.save-report(root.report-reason, root.report-note); }
+                    }
+                    // fixed under the reasons that scroll (for the layout audit too)
+                    Rectangle {
+                        accessible-role: groupbox; accessible-label: "bar";
+                        HorizontalLayout {
+                            spacing: 8px; alignment: end;
+                            Btn { text: @tr("Cancel"); clicked => { root.show-report = false; } }
+                            Btn {
+                                text: @tr("Save report"); primary: true; enabled: root.report-reason >= 0;
+                                clicked => { root.save-report(root.report-reason, root.report-note); }
+                            }
                         }
                     }
                 }
