@@ -83,6 +83,11 @@ def tokenize(text: str) -> list[Tok]:
     for i, t in enumerate(out):
         if t.s == "何時" and i > 0 and out[i - 1].s == "いつ":
             t.kana = "なんどき"
+    # 来次第 (as soon as ... comes): the verb 来る (き), not the prefix 来 (らい, 来年)
+    for i, t in enumerate(out):
+        if t.s == "来" and t.p1 == "接頭辞" and i + 1 < len(out) and out[i + 1].s == "次第":
+            t.kana, t.p1, t.p2, t.ct, t.cf = "き", "動詞", "一般", "カ行変格", "連用形-一般"
+            t.lemma, t.base, t.base_kana = "来る", "来る", "くる"
     # 何 is なに before most particles (何か, 何を, 何が, 何も...), なん before で/と/の/だ/です/counters
     for i, t in enumerate(out):
         if t.s == "何" and t.kana == "なん" and i + 1 < len(out):

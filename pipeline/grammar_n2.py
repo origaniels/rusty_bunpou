@@ -316,7 +316,7 @@ P("ageku", "〜あげく", "in the end (after much trouble)", "Verb (た) / Noun
   r"(?:あげく|挙句|挙げ句)(?:に|の果て)?", "さんざん迷ったあげく、何も買わなかった。", after="any")
 P("shidai", "〜次第", "as soon as; depending on", "Verb stem / Noun + 次第",
   """次第 (しだい) means "as soon as" (着き次第連絡する) or "depending on" (天気次第だ).""",
-  r"次第(?:で|だ|です|では)?", "駅に着き次第、連絡します。", after="any")
+  r"次第(?:では|で(?!あ[るりっろ])|だ|です)?", "駅に着き次第、連絡します。", after="any")
 P("ue_ni", "〜上に", "on top of, besides", "Plain form + 上に",
   """上に (うえに) adds something in the same direction: この店は安い上においしい (this place is cheap and tasty
   too).""",
