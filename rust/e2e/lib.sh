@@ -43,8 +43,12 @@ cmd() {
   echo "NO ANSWER to '$1' (is the hook on?)"
 }
 
-scroll_down() { $A shell input swipe 540 1500 540 700 300; sleep 0.8; }   # content moves up
-scroll_up() { $A shell input swipe 540 700 540 1500 300; sleep 0.8; }
+# the screen's size in pixels ("1080 2400"), the override set by `wm size` if any
+screen_px() { $A shell wm size | tr -d '\r' | awk -F': ' '/Physical/ {p=$2} /Override/ {o=$2} END {sub("x", " ", p); sub("x", " ", o); print (o != "" ? o : p)}'; }
+# swipe vertically through the middle of the screen, from and to fractions of its height
+swipe_v() { local w h; read -r w h < <(screen_px); $A shell input swipe $((w / 2)) $((h * $1 / 100)) $((w / 2)) $((h * $2 / 100)) 300; sleep 0.8; }
+scroll_down() { swipe_v 62 29; }   # content moves up
+scroll_up() { swipe_v 29 62; }
 keyboard_shown() { $A shell dumpsys input_method | grep -q 'mInputShown=true'; }
 # close the keyboard like a person: Back, only while the keyboard shows (else Back leaves the screen)
 hide_keyboard() { if keyboard_shown; then $A shell input keyevent 4; sleep 0.8; fi; }
@@ -55,7 +59,7 @@ hide_keyboard() { if keyboard_shown; then $A shell input keyevent 4; sleep 0.8; 
 # and a tap at the old position would land on the keyboard.
 where_on() {
   local r prev="" misses=0
-  for _ in $(seq 1 16); do
+  for _ in $(seq 1 40); do
     r=$(cmd "where $1")
     case "$r" in
       "where on "*)

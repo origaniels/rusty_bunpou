@@ -4,6 +4,8 @@
 # device with its real fonts. Taps go through the labels the app reports, like a finger would.
 #   ./e2e/tour.sh [apk] [en|fr]    (needs the AVD "bunpo" running; the APK is installed first)
 #   FONT_SCALE=1.3  with the phone's font size setting at 1.3 ("Largest")
+#   SCREEN=720x1280@360  on another screen: size in pixels @ density (here 320 dp wide, the
+#                        narrowest Android allows); wider than high is a phone held sideways
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source e2e/lib.sh
@@ -11,7 +13,8 @@ APK="${1:-android/app/build/outputs/apk/release/app-release.apk}"
 LANG_UI="${2:-en}"
 WORK=$(mktemp -d)
 FONT_SCALE="${FONT_SCALE:-1.0}"
-trap '$A shell settings put system font_scale 1.0 >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+SCREEN="${SCREEN:-}"
+trap '$A shell settings put system font_scale 1.0 >/dev/null 2>&1 || true; [ -z "$SCREEN" ] || { $A shell wm size reset; $A shell wm density reset; } >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 PO=app/lang/fr/LC_MESSAGES/bunpo-app.po
 
 # L <English>: the label in the tour's language (from the French translations)
@@ -31,13 +34,22 @@ PY
   fi
 }
 # first button whose label starts with one of the given prefixes
+# (scrolling down to it on a small screen)
 button_starting() {
-  cmd buttons | sed 's/^buttons //' | tr '|' '\n' | sed 's/^ *//; s/ *$//; s/ \[on\]$//' | grep -E "^($1)" | sed -n 1p
+  local b
+  for _ in 1 2 3 4 5; do
+    b=$(cmd buttons | sed 's/^buttons //' | tr '|' '\n' | sed 's/^ *//; s/ *$//; s/ \[on\]$//' | grep -E "^($1)" | sed -n 1p || true)
+    if [ -n "$b" ]; then echo "$b"; return 0; fi
+    scroll_down
+  done
 }
 
-echo "== tour ($LANG_UI, font x$FONT_SCALE)"
+echo "== tour ($LANG_UI, font x$FONT_SCALE${SCREEN:+, screen $SCREEN})"
 $A root >/dev/null 2>&1 || true; $A wait-for-device
 $A shell settings put system font_scale "$FONT_SCALE"
+if [ -n "$SCREEN" ]; then
+  $A shell wm size "${SCREEN%@*}"; $A shell wm density "${SCREEN#*@}"; sleep 2
+fi
 $A install -r "$APK" >/dev/null
 $A shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 enable_hook
@@ -109,4 +121,4 @@ resume=$(button_starting 'Resume|Reprendre')
 [ -n "$resume" ] || fail "no resume button: $(cmd buttons)"
 tap_label "$resume"; sleep 1
 audit "resumed quiz"; ok "resumed quiz"
-echo "PASS: tour ($LANG_UI, font x$FONT_SCALE), $AUDITS layout audits on the device"
+echo "PASS: tour ($LANG_UI, font x$FONT_SCALE${SCREEN:+, screen $SCREEN}), $AUDITS layout audits on the device"
