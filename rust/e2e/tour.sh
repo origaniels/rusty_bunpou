@@ -114,6 +114,7 @@ audit "report dialog, reason picked"; ok "report dialog"
 tap_label "$(L Cancel)"
 tap_label "$(L Typo)"
 audit_scrolled "quiz, right answer"; ok "quiz, right answer (typo)"
+hide_keyboard  # (Back would only close it)
 $A shell input keyevent 4; wait_ev '^screen=0 back'
 audit_scrolled "home, lesson quiz to resume"; ok "home with a lesson quiz to resume"
 
