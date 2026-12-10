@@ -17,6 +17,7 @@ export struct Example { key: string, en: string }
 
 export struct PointData {
     id: string, title: string, level: string, meaning: string, structure: string,
+    also: string, // other forms of the point ("Also: 〜を契機に · 〜を機に"), or empty
     explanation: string, status: string, can-reset: bool, examples: [Example],
     reported: bool, // the lesson (explanation, examples) was reported
 }
@@ -46,6 +47,7 @@ export struct QuizData {
     words: [string], // dictionary forms, shown as lookup chips after answering
     rate: bool, // a right answer: the user rates it (Again … Easy) to go on
     gave-up: bool, // the answer was asked for without answering
+    note: string, // why a right answer counts as right (in the other politeness), or empty
 }
 
 /// a piece of a word: text, with its reading over it ("" for kana)
@@ -689,6 +691,7 @@ component GrammarBody {
             VerticalLayout { alignment: center; Pill { text: p.level; } }
             Text { text: p.title; font-size: 30px * Theme.text-scale; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
         }
+        if p.also != "": Text { text: p.also; font-size: 15px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
         Text { text: p.meaning; font-size: 18px * Theme.text-scale; color: Theme.accent; wrap: word-wrap; }
         Card {
             VerticalLayout {
@@ -1183,6 +1186,7 @@ export component AppWindow inherits Window {
                                 text: root.quiz.verdict == 1 ? @tr("Correct!") : root.quiz.gave-up ? @tr("The answer was") : @tr("Not quite");
                                 color: result.tone; font-size: 18px * Theme.text-scale; font-weight: 700; wrap: word-wrap;
                             }
+                            if root.quiz.note != "": Text { text: root.quiz.note; color: Theme.fg; font-size: 15px * Theme.text-scale; wrap: word-wrap; }
                             if root.quiz.verdict == 2 && !root.quiz.gave-up: HorizontalLayout {
                                 spacing: 8px;
                                 Text { text: @tr("You wrote"); color: Theme.muted; font-size: 16px * Theme.text-scale; vertical-alignment: center; }

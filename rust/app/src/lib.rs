@@ -494,6 +494,11 @@ fn point_data(content: &Content, st: &State, id: &str) -> PointData {
     PointData {
         id: p.id.as_str().into(),
         title: p.title_in(lang).into(),
+        also: if p.also.is_empty() {
+            SharedString::new()
+        } else {
+            format!("{} {}", if lang == Lang::Fr { "Aussi :" } else { "Also:" }, p.also.join(" · ")).into()
+        },
         level: p.level.as_str().into(),
         meaning: p.meaning_in(lang).into(),
         structure: p.structure_in(lang).into(),
@@ -543,6 +548,19 @@ pub fn nudge_text(lang: Lang, n: &bunpo_core::hints::Nudge, point: &bunpo_core::
             (None, true) => "Ça pourrait aller, mais ce n'est pas le point de grammaire travaillé ici.".to_string(),
             (None, false) => "That could work, but it's not the grammar point practised here.".to_string(),
         },
+        Nudge::Variant => if fr {
+            "C'est bien ce point de grammaire, mais la phrase en utilise une autre forme."
+        } else {
+            "That's the right grammar point, but the sentence uses another form of it."
+        }
+        .to_string(),
+        Nudge::Politeness { polite } => match (polite, fr) {
+            (true, false) => "Almost! Right form, but here it's the polite one (ます / です).",
+            (false, false) => "Almost! Right form, but here it's the plain one (no ます / です).",
+            (true, true) => "Presque ! La bonne forme, mais ici c'est la forme polie (ます / です).",
+            (false, true) => "Presque ! La bonne forme, mais ici c'est la forme neutre (sans ます / です).",
+        }
+        .to_string(),
         Nudge::Particle => {
             if fr { "Presque ! Vérifie la particule." } else { "Almost! Check the particle." }.to_string()
         }
@@ -1179,6 +1197,16 @@ fn refresh_quiz(ui: &AppWindow, content: &Content, st: &State) {
         q.words = model(s.words.iter().map(|w| SharedString::from(w.as_str())).collect());
         q.rate = sess.needs_rating();
         q.gave_up = sess.gave_up;
+        if sess.verdict == Some(Verdict::Correct) && sess.other_politeness {
+            let polite = bunpo_core::hints::is_polite(&s.answer());
+            q.note = match (polite, fr) {
+                (true, false) => "Counted as right: the sentence just uses the polite form.",
+                (false, false) => "Counted as right: the sentence just uses the plain form.",
+                (true, true) => "Compté juste : la phrase utilise simplement la forme polie.",
+                (false, true) => "Compté juste : la phrase utilise simplement la forme neutre.",
+            }
+            .into();
+        }
         q.reported = st.progress.reports.iter().any(|r| r.point == p.id && r.sentence == s.id);
         ui.set_notes(point_data(content, st, &p.id));
     }

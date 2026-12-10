@@ -1774,7 +1774,7 @@ fn quiz_on(t: &T, pid: &str, pick: impl Fn(&bunpo_core::content::Sentence) -> bo
 }
 
 #[test]
-fn another_point_that_fits_gets_a_nuance_hint_once() {
+fn another_point_that_fits_gets_a_nuance_hint_every_time() {
     let t = setup();
     let s = quiz_on(&t, "node", |s| !s.alts.is_empty());
     t.type_and_enter(&s.alts[0]);
@@ -1782,8 +1782,11 @@ fn another_point_that_fits_gets_a_nuance_hint_once() {
     assert_eq!(q.verdict, 0, "not graded: try again");
     assert!(q.nudge.starts_with("That could work, but here we're looking for the softer"), "{}", q.nudge);
     assert!(!q.nudge.contains("ので"), "the hint doesn't give the answer away");
-    // the free retry is used: the same answer again is wrong
+    // not a mistake: the same answer again gets the hint again
     t.type_and_enter(&s.alts[0]);
+    assert_eq!(t.app.ui.get_quiz().verdict, 0);
+    // a wrong answer is wrong
+    t.type_and_enter("ぜんぜんちがう");
     assert_eq!(t.app.ui.get_quiz().verdict, 2);
 }
 
@@ -2997,4 +3000,60 @@ fn typing_in_the_middle_of_the_answer_tells_the_keyboard_one_consistent_state() 
         assert_eq!((u.0.as_str(), u.1.as_str()), ("にあも", ""));
     }
     assert_eq!(t.app.ui.get_quiz_input(), "にあも");
+}
+
+// ------------------------------------------------------------------ forms and politeness
+
+#[test]
+fn another_form_of_the_point_gets_a_hint_not_a_miss() {
+    let t = setup();
+    quiz_on(&t, "wo_kikkake_ni", |s| s.variants.iter().any(|v| v == "をきに") && !s.answers.iter().any(|a| a == "をきに"));
+    t.type_and_enter("をきに");
+    let q = t.app.ui.get_quiz();
+    assert_eq!(q.verdict, 0, "not wrong: try again");
+    assert!(q.nudge.contains("another form"), "{}", q.nudge);
+    t.type_and_enter("をきに");
+    assert_eq!(t.app.ui.get_quiz().verdict, 0, "every time: it's not a mistake");
+    let a = t.correct_answer();
+    t.type_and_enter(&a);
+    let q = t.app.ui.get_quiz();
+    assert!(q.verdict == 1 && q.rate, "still right the first time");
+}
+
+#[test]
+fn the_other_politeness_counts_as_right_where_it_does_not_matter() {
+    let t = setup();
+    let s = quiz_on(&t, "tsumori", |s| !s.polite.is_empty());
+    t.type_and_enter(&s.polite[0]);
+    let q = t.app.ui.get_quiz();
+    assert!(q.verdict == 1 && q.rate, "right: {} for {:?}", s.polite[0], s.answers);
+    assert!(q.note.starts_with("Counted as right"), "{}", q.note);
+    assert!(t.exists(&q.note));
+}
+
+#[test]
+fn the_other_politeness_gets_a_hint_where_politeness_is_the_point() {
+    // ます is about politeness
+    let t = setup();
+    let s = quiz_on(&t, "masu", |s| !s.polite.is_empty());
+    t.type_and_enter(&s.polite[0]);
+    let q = t.app.ui.get_quiz();
+    assert_eq!(q.verdict, 0);
+    assert!(q.nudge.contains("the polite one"), "{}", q.nudge);
+    assert!(q.note.is_empty());
+}
+
+#[test]
+fn a_point_shows_its_other_forms_under_its_title() {
+    let t = setup();
+    t.app.ui.invoke_open_detail("wo_kikkake_ni".into());
+    let also = t.app.ui.get_notes().also.to_string();
+    assert!(also.starts_with("Also: ") && also.contains("〜を契機に"), "{also}");
+    assert!(t.exists(&also));
+    t.app.ui.invoke_open_detail("da".into());
+    assert_eq!(t.app.ui.get_notes().also, "", "nothing to add");
+    // a long title is shortened, its other form moved under it
+    let p = t.app.content.get("nuki").unwrap();
+    assert_eq!(p.title, "〜抜きで");
+    assert!(p.also.contains(&"〜を抜きにして".to_string()));
 }
