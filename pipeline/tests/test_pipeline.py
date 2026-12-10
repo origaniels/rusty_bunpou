@@ -269,8 +269,8 @@ def test_more_alternatives_and_their_context_rules():
     assert alts("hodo", "彼ほど背が高くない。", "ほど") == [], "AほどBない: no くらい"
     assert alts("kuse_ni", "子供のくせに生意気だ。", "くせに") == [], "子供ののに is wrong"
     assert "くせに" in alts("noni", "知っているのに教えてくれない。", "のに")
-    assert alts("sou_hear", "明日は雨だそうだ。", "そうだ") == [], "雨だらしい is wrong"
-    assert alts("sou_hear", "明日は雨が降るそうだ。", "そうだ") == ["らしい"]
+    assert alts("sou_hear", "明日は雨だそうだ。", "そうだ") == ["ということだ", "とのことだ"], "雨だらしい is wrong"
+    assert alts("sou_hear", "明日は雨が降るそうだ。", "そうだ") == ["らしい", "ということだ", "とのことだ"]
     assert alts("ni_kagirazu", "子供に限らず、大人も楽しめる。", "に限らず", "にかぎらず")[:2] == ["だけでなく", "だけではなく"]
     assert "にかぎらず" not in alts("dake_de_naku", "歌うだけでなく、踊りもする。", "だけでなく"), "after a verb: no に限らず"
     assert alts("gurai", "彼は君と同じくらい速く走る。", "くらい") == [], "同じほど sounds odd"
