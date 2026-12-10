@@ -370,6 +370,38 @@ fn start_lesson_quiz(t: &T) {
 }
 
 #[test]
+fn tapping_check_twice_with_nothing_typed_shows_the_answer() {
+    let t = setup();
+    start_lesson_quiz(&t);
+    let id = t.app.state.borrow().session.as_ref().unwrap().point.clone().unwrap();
+    // nothing typed: Check is there (not greyed out), a first tap only asks
+    assert!(t.find("Check").accessible_enabled().unwrap_or(true));
+    t.press("Check");
+    assert_eq!(t.app.ui.get_quiz().verdict, 0);
+    assert!(t.exists("Show answer") && !t.exists("Check"));
+    // typing something puts Check back
+    t.app.ui.set_quiz_input("a".into());
+    slint::platform::update_timers_and_animations(); // (the event loop's turn: change handlers)
+    assert!(t.exists("Check") && !t.exists("Show answer"));
+    // and emptying it again asks again
+    t.app.ui.set_quiz_input("".into());
+    slint::platform::update_timers_and_animations();
+    t.press("Check");
+    assert_eq!(t.app.ui.get_quiz().verdict, 0);
+    t.press("Show answer");
+    let q = t.app.ui.get_quiz();
+    assert!(q.verdict == 2 && q.gave_up && !q.rate);
+    assert!(t.exists("The answer was") && !t.exists("You wrote"));
+    assert!(!t.exists("Typo"), "nothing typed: no typo to fix");
+    // Enter goes on; the point was missed
+    t.app.ui.invoke_quiz_submit();
+    let st = t.app.state.borrow();
+    assert_ne!(st.session.as_ref().unwrap().point.as_deref(), Some(id.as_str()));
+    let s = st.session.as_ref().unwrap();
+    assert!(s.has_pending(&id), "comes back in this quiz");
+}
+
+#[test]
 fn a_right_answer_is_rated_with_four_buttons_and_logged_with_its_metadata() {
     let t = setup();
     start_lesson_quiz(&t);
@@ -1144,35 +1176,6 @@ fn text_scale_follows_the_phone_but_within_bounds() {
     assert_eq!(theme(), 1.0);
 }
 
-#[test]
-fn every_screen_fits_pixel_8a_english() {
-    check_every_screen(411.0, false);
-}
-
-#[test]
-fn every_screen_fits_pixel_8a_french() {
-    check_every_screen(411.0, true);
-}
-
-#[test]
-fn every_screen_fits_narrow_phone_english() {
-    check_every_screen(360.0, false);
-}
-
-#[test]
-fn every_screen_fits_narrow_phone_french() {
-    check_every_screen(360.0, true);
-}
-
-// ------------------------------------------------------------------ export / import
-
-fn tmp_dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("bunpo-ui-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
-}
-
 // the smallest width Android allows (a small phone, or a bigger one with "display size" at the max)
 #[test]
 fn every_screen_fits_smallest_phone_english() {
@@ -1203,6 +1206,35 @@ fn every_screen_fits_tablet_english() {
 #[test]
 fn every_screen_fits_tablet_french() {
     check_every_screen_at(800.0, true, MAX_TEXT_SCALE);
+}
+
+#[test]
+fn every_screen_fits_pixel_8a_english() {
+    check_every_screen(411.0, false);
+}
+
+#[test]
+fn every_screen_fits_pixel_8a_french() {
+    check_every_screen(411.0, true);
+}
+
+#[test]
+fn every_screen_fits_narrow_phone_english() {
+    check_every_screen(360.0, false);
+}
+
+#[test]
+fn every_screen_fits_narrow_phone_french() {
+    check_every_screen(360.0, true);
+}
+
+// ------------------------------------------------------------------ export / import
+
+fn tmp_dir(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("bunpo-ui-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
 }
 
 #[test]

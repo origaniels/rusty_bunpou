@@ -68,6 +68,9 @@ pub struct Session {
     /// The free retry of this item was used.
     #[serde(skip)]
     pub nudged: bool,
+    /// The user gave up (asked for the answer without answering): wrong, and no typo fix.
+    #[serde(skip)]
+    pub gave_up: bool,
     /// Thinking time of the current item (to its first check), without background time; not
     /// timed just after resuming a saved quiz until [`Session::start_clock`].
     #[serde(skip)]
@@ -111,6 +114,7 @@ impl Session {
             missed: false,
             nudge: None,
             nudged: false,
+            gave_up: false,
             timer: ThinkTimer::default(),
         };
         s.advance(content, progress);
@@ -158,6 +162,7 @@ impl Session {
         self.missed = false;
         self.nudge = None;
         self.nudged = false;
+        self.gave_up = false;
         self.start_clock();
         // reviews: whatever became due meanwhile joins the queue (and keeps them from ending)
         self.grow(content, progress, now_ms());
@@ -256,6 +261,13 @@ impl Session {
 
     /// The user edits a wrong answer: back to answering, as a typo fix. Returns true if it switched.
     pub fn edit_after_wrong(&mut self) -> bool {
+        if self.verdict == Some(Verdict::Wrong) && self.gave_up {
+            // the answer was shown: typing it now is a retry, not a typo fix
+            self.verdict = None;
+            self.gave_up = false;
+            self.missed = true;
+            return true;
+        }
         if self.verdict == Some(Verdict::Wrong) {
             self.verdict = None;
             self.fixing_typo = true;
@@ -291,9 +303,25 @@ impl Session {
         true
     }
 
-    /// SRS-style "I made a typo".
+    /// "I don't know": show the answer without checking anything (a wrong answer). Returns false
+    /// if there is nothing to give up on.
+    pub fn give_up(&mut self, content: &Content) -> bool {
+        if self.verdict.is_some() || self.current(content).is_none() {
+            return false;
+        }
+        self.timer.stop(now_ms());
+        self.input.clear();
+        self.raw.clear();
+        self.last_answer.clear();
+        self.nudge = None;
+        self.gave_up = true;
+        self.verdict = Some(Verdict::Wrong);
+        true
+    }
+
+    /// SRS-style "I made a typo" (not after giving up: nothing was typed).
     pub fn override_correct(&mut self) {
-        if self.verdict == Some(Verdict::Wrong) {
+        if self.verdict == Some(Verdict::Wrong) && !self.gave_up {
             self.verdict = Some(Verdict::Correct);
         }
     }
@@ -304,6 +332,7 @@ impl Session {
             self.missed = true;
         }
         self.fixing_typo = false;
+        self.gave_up = false;
         self.verdict = None;
         self.input.clear();
         self.raw.clear();

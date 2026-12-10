@@ -301,3 +301,32 @@ fn word_reviews_grow_with_cards_that_become_due_meanwhile() {
     assert_eq!(s.queue.iter().filter(|c| **c == again).count(), 1);
     assert_eq!(n, 0);
 }
+
+// ------------------------------------------------------------------ giving up
+
+#[test]
+fn giving_up_shows_the_answer_as_a_miss_with_no_typo_fix() {
+    let c = Content::bundled();
+    clock::reset();
+    let now = clock::now_ms();
+    let (mut p, ids) = learned(&c, 2, now - 3 * DAY, now - DAY);
+    let mut s = Session::new(&c, &p, ids.clone(), false);
+    let first = s.point.clone().unwrap();
+    assert!(s.give_up(&c));
+    assert!(s.gave_up && s.verdict == Some(bunpo_core::session::Verdict::Wrong));
+    assert!(!s.give_up(&c), "once");
+    // "typo" makes no sense: nothing was typed
+    s.override_correct();
+    assert_eq!(s.verdict, Some(bunpo_core::session::Verdict::Wrong));
+    // typing the answer now is a retry: right, but missed
+    assert!(s.edit_after_wrong());
+    assert!(!s.gave_up && s.missed && !s.fixing_typo);
+    answer(&mut s, &c, true);
+    assert!(!s.needs_rating(), "practice only");
+    s.next(&c, &mut p);
+    let e = p.log.last().unwrap();
+    assert_eq!((e.point.as_str(), e.grade), (first.as_str(), 1), "graded wrong");
+    assert!(p.card(&first).due < now + DAY, "comes back soon");
+    // the next item starts afresh
+    assert!(!s.gave_up && s.verdict.is_none());
+}

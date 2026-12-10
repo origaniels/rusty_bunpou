@@ -1178,6 +1178,7 @@ fn refresh_quiz(ui: &AppWindow, content: &Content, st: &State) {
         q.attribution = s.attribution(lang).into();
         q.words = model(s.words.iter().map(|w| SharedString::from(w.as_str())).collect());
         q.rate = sess.needs_rating();
+        q.gave_up = sess.gave_up;
         q.reported = st.progress.reports.iter().any(|r| r.point == p.id && r.sentence == s.id);
         ui.set_notes(point_data(content, st, &p.id));
     }
@@ -1499,6 +1500,18 @@ pub fn build(progress: Progress, platform: Rc<dyn Platform>) -> Result<App, slin
             s.override_correct();
         }
         refresh_quiz(&ui, &c, &st);
+    }));
+
+    ui.on_quiz_give_up(cb!(|ui, c, st, p| {
+        let st = &mut *st;
+        let Some(sess) = st.session.as_mut() else { return };
+        if sess.give_up(&c) {
+            if st.progress.settings.haptics {
+                p.haptic(false);
+            }
+            event(&format!("verdict=Wrong point={} gave-up", sess.point.as_deref().unwrap_or("")));
+        }
+        refresh_quiz(&ui, &c, st);
     }));
 
     ui.on_quiz_retry(cb!(|ui, c, st| {

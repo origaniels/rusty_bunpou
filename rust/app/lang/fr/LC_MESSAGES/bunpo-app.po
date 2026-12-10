@@ -304,6 +304,9 @@ msgstr "Répondre ici"
 msgid "Not quite"
 msgstr "Pas tout à fait"
 
+msgid "The answer was"
+msgstr "La réponse était"
+
 msgid "You wrote"
 msgstr "Vous avez écrit"
 

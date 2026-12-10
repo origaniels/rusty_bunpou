@@ -45,6 +45,7 @@ export struct QuizData {
     reported: bool, // this sentence was already reported
     words: [string], // dictionary forms, shown as lookup chips after answering
     rate: bool, // a right answer: the user rates it (Again … Easy) to go on
+    gave-up: bool, // the answer was asked for without answering
 }
 
 /// a piece of a word: text, with its reading over it ("" for kana)
@@ -819,6 +820,7 @@ export component AppWindow inherits Window {
     callback quiz-submit();
     callback quiz-typo();
     callback quiz-retry();
+    callback quiz-give-up();
     callback quiz-rate(int); // 1 Again … 4 Easy
     callback open-notes();
     callback go-home();
@@ -1178,10 +1180,10 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             padding-left: 20px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 6px;
                             Text {
-                                text: root.quiz.verdict == 1 ? @tr("Correct!") : @tr("Not quite");
+                                text: root.quiz.verdict == 1 ? @tr("Correct!") : root.quiz.gave-up ? @tr("The answer was") : @tr("Not quite");
                                 color: result.tone; font-size: 18px * Theme.text-scale; font-weight: 700; wrap: word-wrap;
                             }
-                            if root.quiz.verdict == 2: HorizontalLayout {
+                            if root.quiz.verdict == 2 && !root.quiz.gave-up: HorizontalLayout {
                                 spacing: 8px;
                                 Text { text: @tr("You wrote"); color: Theme.muted; font-size: 16px * Theme.text-scale; vertical-alignment: center; }
                                 Text { text: root.quiz.last-answer; color: Theme.bad; font-size: 19px * Theme.text-scale; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
@@ -1223,7 +1225,7 @@ export component AppWindow inherits Window {
                                 clicked => { answer.unfocus(); root.open-report(); }
                             }
                             Rectangle { horizontal-stretch: 1; }
-                            if root.quiz.verdict == 2: IconBtn {
+                            if root.quiz.verdict == 2 && !root.quiz.gave-up: IconBtn {
                                 icon: Icons.typo; label: @tr("Typo"); highlight: true;
                                 // now right: rated with the buttons, the keyboard would hide them
                                 clicked => { root.quiz-typo(); answer.unfocus(); }
@@ -1256,12 +1258,25 @@ export component AppWindow inherits Window {
                                     if (root.quiz.rate) { answer.unfocus(); }
                                 }
                             }
-                            if !root.quiz.rate: Btn {
-                                text: root.quiz.verdict == 0 ? @tr("Check") : @tr("Next");
-                                primary: true;
-                                // nothing to check yet (what the keyboard is composing counts)
-                                enabled: root.quiz.verdict != 0 || answer.text != "" || answer.preedit != "";
+                            if !root.quiz.rate: check := Btn {
+                                // nothing typed (what the keyboard is composing counts): a first tap
+                                // asks "show the answer?", a second one within 3 s gives up
+                                property <bool> empty: root.quiz.verdict == 0 && answer.text == "" && answer.preedit == "";
+                                property <bool> armed;
+                                changed empty => { self.armed = false; }
+                                text: self.armed && self.empty ? @tr("Show answer") : root.quiz.verdict == 0 ? @tr("Check") : @tr("Next");
+                                primary: !self.empty || self.armed;
+                                Timer { interval: 3s; running: check.armed; triggered => { check.armed = false; } }
                                 clicked => {
+                                    if (self.empty) {
+                                        if (self.armed) {
+                                            self.armed = false;
+                                            root.quiz-give-up();
+                                        } else {
+                                            self.armed = true;
+                                        }
+                                        return;
+                                    }
                                     answer.commit-composition();
                                     root.quiz-submit();
                                     if (root.quiz.rate) { answer.unfocus(); }
