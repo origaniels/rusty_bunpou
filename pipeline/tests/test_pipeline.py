@@ -331,3 +331,73 @@ def test_built_hints_match_their_answers():
                         and stem and hint.startswith(stem) and not hint.startswith(stem + ending[0]):
                     bad.append((p["id"], s["ja"], hint))
     assert not bad, bad
+
+
+def _span(ja, blank):
+    ts = tokenize(ja)
+    start = ja.rindex(blank)
+    a = next(k for k, t in enumerate(ts) if t.start == start)
+    b = next(k for k, t in enumerate(ts) if t.end == start + len(blank)) + 1
+    return ts, a, b
+
+
+def test_similar_points_now_give_a_nuance_hint():
+    from alternatives import alternatives
+
+    def alts(pid, ja, blank, kana=None):
+        ts, a, b = _span(ja, blank)
+        return alternatives(pid, kana or blank, ts, a, b, {kana or blank})
+
+    # 上は / 以上(は) / からには: close enough to say "possible, but ..."
+    assert set(alts("kara_ni_wa", "日本に来たからには、日本語を覚えたい。", "からには")) == {"うえは", "いじょうは", "いじょう"}
+    assert "からには" in alts("ue_wa", "約束した上は、必ず守ります。", "上は", "うえは")
+    assert "からには" in alts("ijou_wa", "引き受けた以上、最後までやります。", "以上", "いじょう")
+    assert alts("wo_towazu", "経験を問わず、誰でも応募できます。", "を問わず", "をとわず") == ["にかかわらず"]
+    assert alts("nikui", "この本は読みにくい。", "読みにくい", "よみにくい") == ["よみづらい"], "not がたい (emotional)"
+    assert alts("shika_nai", "やるしかない。", "しかない") == ["ほかない", "よりほかない", "ほかはない"]
+    assert alts("nashi_ni", "昨夜彼は休憩なしで働いた。", "なしで") == ["ぬきで"], "で for で"
+    assert alts("koto_wa_nai", "二度と彼に会うことはない。", "ことはない") == [], "never: not までもない"
+
+
+def test_other_forms_of_the_same_point():
+    import forms
+    assert forms.variants("wo_kikkake_ni", ["を契機に", "をけいきに"]) == [
+        "をきっかけにして", "をきっかけとして", "をきっかけに", "をきに", "を機に"]
+    assert "ぬきで" in forms.variants("nuki", ["抜きに", "ぬきに"])
+    assert forms.variants("te_shimau", ["食べてしまった", "たべてしまった"])[-1:] == ["たべちゃった"]
+    assert "たべてしまった" in forms.variants("te_shimau", ["食べちゃった", "たべちゃった"])
+    assert forms.variants("te_oku", ["やっておく"]) == ["やっとく"]
+    assert forms.variants("dake", ["だけ"]) == [], "no forms: nothing"
+    # spellings that are just as right are accepted
+    assert forms.same("gurai", ["ぐらい"]) == ["くらい"]
+    # shown under the title, once each, kanji first
+    assert forms.display_forms("wo_kikkake_ni", "〜をきっかけに")[-2:] == ["〜を契機に", "〜を機に"]
+    assert forms.display_forms("ijou_wa", "〜以上(は)") == [], "the title says it already"
+
+
+def test_short_titles_keep_the_other_forms_aside():
+    import build
+    assert build.short_title("〜抜きで / 〜を抜きにして") == ("〜抜きで", ["〜を抜きにして"])
+    assert build.short_title("〜いかんで / いかんによって") == ("〜いかんで", ["〜いかんによって"])
+    assert build.short_title("〜中 (じゅう / ちゅう)") == ("〜中 (じゅう / ちゅう)", [])
+
+
+@pytest.mark.parametrize("ja,blank,swaps", [
+    ("明日学校に行きます。", "行きます", ["いく"]),
+    ("昨日学校に行った。", "行った", ["いきました"]),
+    ("彼は来ません。", "来ません", ["こない"]),
+    ("宿題をしませんでした。", "しませんでした", ["しなかった"]),
+    ("日本語を勉強しています。", "しています", ["している"]),
+    ("私は学生です。", "です", ["だ"]),
+    ("この店は安いです。", "安いです", ["やすい"]),
+    ("この本は高かった。", "高かった", ["たかかったです"]),
+    ("彼は行かないよ。", "行かない", ["いきません", "いかないです"]),
+    ("明日は雨でしょう。", "でしょう", ["だろう"]),
+    ("会議はありません。", "ありません", ["ない"]),
+    ("本を読んでしまった。", "読んでしまった", ["よんでしまいました"]),
+    ("行くと思う。", "行く", []),  # not the end of the sentence: plain only
+    ("行きますから、待ってください。", "行きます", []),
+])
+def test_the_other_politeness_at_the_end_of_a_sentence(ja, blank, swaps):
+    import forms
+    assert forms.polite_swaps(*_span(ja, blank)) == swaps

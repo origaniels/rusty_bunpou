@@ -215,7 +215,7 @@ P("ni_kataku_nai", "〜に難くない", "it's not hard to", "Noun / Verb + に�
 P("ni_soku_shite", "〜に即して", "in accordance with", "Noun + に即して",
   """に即して (そくして) means "in line with (facts, rules, reality)": 事実に即して判断する (judge based on the facts). Before a noun it becomes に即した: 現実に即した計画.""",
   r"に(?:即|則)(?:して|した|し)", "事実に即して判断すべきだ。", after="n")
-P("ni_taeru", "〜に堪える / 堪えない", "worth; unbearable", "Noun / Verb + に堪える",
+P("ni_taeru", "〜に堪える / 〜に堪えない", "worth; unbearable", "Noun / Verb + に堪える",
   """に堪える (たえる) means "worthy of" (鑑賞に堪える); に堪えない means "can't bear" (見るに堪えない).""",
   # "worthy of" (鑑賞に堪える) / "unbearable" (見るに堪えない), not 痛みに耐える (endure), 地震に堪える (withstand)
   r"に(?:堪|耐|た)え(?:る|ない|ません)", "その映像は見るに堪えないものだった。", after="nv",

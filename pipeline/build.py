@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import zlib  # noqa: E402
 
 import fr as french  # noqa: E402
+import forms  # noqa: E402
 from alternatives import NUANCE, alternatives  # noqa: E402
 from extra_examples import EXTRA  # noqa: E402
 from jp import KANJI_RE, furigana, has_kanji, tokenize  # noqa: E402
@@ -479,6 +480,15 @@ def to_sentence(sid, a, b, h, cands, toks, owned=frozenset()):
     return d
 
 
+def short_title(title):
+    """(title, other forms): "〜抜きで / 〜を抜きにして" → ("〜抜きで", ["〜を抜きにして"])."""
+    head = title.split(" / ")[0]
+    if head.count("(") != head.count(")"):
+        return title, []  # 〜中 (じゅう / ちゅう): a slash inside brackets
+    first, *rest = [t.strip() for t in title.split(" / ")]
+    return first, ["〜" + r.lstrip("〜") if first.startswith("〜") else r for r in rest]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-point", type=int, default=15)
@@ -519,6 +529,17 @@ def main():
         owned = point_endings(p["id"], chosen, toks)
         sents = [to_sentence(sid, a, b, h, cands, toks, owned) for sid, a, b, h, _ in chosen]
         for (sid, a, b, _, _), sent in zip(chosen, sents):
+            # the blank's tokens (to_sentence may have moved its start)
+            ts = toks[sid]
+            ca, cb = sent["cloze"]
+            a, b = next(k for k, t in enumerate(ts) if t.start == ca), next(k for k, t in enumerate(ts) if t.end == cb) + 1
+            sent["answers"] += forms.same(p["id"], sent["answers"])
+            variants = forms.variants(p["id"], sent["answers"])
+            if variants:
+                sent["variants"] = variants
+            polite = [x for x in forms.polite_swaps(ts, a, b) if x not in sent["answers"] and x not in variants]
+            if polite:
+                sent["polite"] = polite
             kana = next((x for x in sent["answers"] if not has_kanji(x)), None)
             if kana and p["id"] in NUANCE:
                 alts = alternatives(p["id"], kana, toks[sid], a, b, set(sent["answers"]))
@@ -538,16 +559,22 @@ def main():
         report.append((p["level"], p["id"], pool, len(sents)))
         if len(sents) < 5:
             thin.append((p["level"], p["id"], len(sents)))
+        title, also = short_title(p["title"])
         po = dict(
-            id=p["id"], level=p["level"], order=order, title=p["title"], meaning=p["meaning"],
+            id=p["id"], level=p["level"], order=order, title=title, meaning=p["meaning"],
             structure=p["structure"], explanation=" ".join(p["explanation"].split()), sentences=sents,
         )
+        also += [f for f in forms.display_forms(p["id"], p["title"]) if f not in also]
+        if also:
+            po["also"] = also
+        if p["id"] in forms.POLITENESS_POINTS:
+            po["polite_matters"] = True
         if p["id"] in NUANCE:
             po["nuance"] = list(NUANCE[p["id"]])
         if p["id"] in fr_points:
             f = fr_points[p["id"]]
-            po["fr"] = dict(title=f.get("title", p["title"]), meaning=f["meaning"], structure=f["structure"],
-                            explanation=f["explanation"])
+            po["fr"] = dict(title=short_title(f.get("title", p["title"]))[0], meaning=f["meaning"],
+                            structure=f["structure"], explanation=f["explanation"])
         points_out.append(po)
         order += 1
         if p["id"] in args.show.split(","):
