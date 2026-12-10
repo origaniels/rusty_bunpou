@@ -1243,8 +1243,9 @@ export component AppWindow inherits Window {
                     property <bool> two-rows: self.width < 400px * Theme.text-scale;
                     VerticalLayout {
                         padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 16px; spacing: 10px;
-                        // report on its own on the left, the rest on the right
-                        if root.quiz.verdict != 0: HorizontalLayout {
+                        // report on its own on the left, the rest on the right (not above the keyboard
+                        // on a phone held sideways: no room; Back closes the keyboard and brings them)
+                        if root.quiz.verdict != 0 && (root.kb-height == 0 || root.height - root.kb-height > 240px): HorizontalLayout {
                             spacing: 10px;
                             IconBtn {
                                 icon: Icons.report; tip-side: -1;
