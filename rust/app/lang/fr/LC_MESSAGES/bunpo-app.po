@@ -150,8 +150,8 @@ msgstr "Me prévenir quand des révisions de vocabulaire sont prêtes"
 msgid "Vibrate when an answer is checked"
 msgstr "Vibrer à la vérification d'une réponse"
 
-msgid "Daily goal (new points per day)"
-msgstr "Objectif quotidien (nouveaux points par jour)"
+msgid "New grammar points per day"
+msgstr "Nouveaux points de grammaire par jour"
 
 msgid "Start lessons at"
 msgstr "Commencer les leçons au"
@@ -444,3 +444,27 @@ msgstr "Les garder"
 
 msgid "Delete"
 msgstr "Supprimer"
+
+msgid "Display"
+msgstr "Affichage"
+
+msgid "Daily study"
+msgstr "Étude quotidienne"
+
+msgid "Reminders"
+msgstr "Rappels"
+
+msgid "Grammar reviews"
+msgstr "Révisions de grammaire"
+
+msgid "Word reviews"
+msgstr "Révisions de vocabulaire"
+
+msgid "A notification when reviews are due, one for each."
+msgstr "Une notification quand des révisions sont prêtes, une pour chaque."
+
+msgid "Your data"
+msgstr "Vos données"
+
+msgid "About"
+msgstr "À propos"

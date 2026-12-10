@@ -1722,6 +1722,7 @@ fn holding_an_icon_button_shows_its_name_without_pressing_it() {
 #[test]
 fn the_day_starts_at_the_hour_picked_in_the_settings() {
     let t = setup();
+    t.app.ui.window().set_size(slint::LogicalSize::new(400.0, 3000.0)); // whole settings page in view
     t.press("Settings");
     assert!(t.exists("0:00"));
     for _ in 0..4 {
@@ -2593,6 +2594,7 @@ fn grammar_and_word_reminders_count_and_turn_off_separately() {
     assert!(t.rec.reminder("words").starts_with("schedule words"));
     assert_eq!(t.rec.reminder("grammar"), "cancel grammar", "still off");
     t.app.ui.invoke_go_home();
+    t.app.ui.window().set_size(slint::LogicalSize::new(400.0, 3000.0)); // whole settings page in view
     t.press("Settings");
     assert!(t.exists("Remind me when grammar reviews are due") && t.exists("Remind me when word reviews are due"));
 }

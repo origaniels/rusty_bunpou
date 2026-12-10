@@ -485,14 +485,17 @@ component NavBar inherits Rectangle {
 
 component ToggleRow {
     in property <string> text;
+    /// what screen readers (and the tests) call the switch, when `text` is short for its section
+    in property <string> label: self.text;
     in property <bool> checked;
     callback toggled(bool);
     HorizontalLayout {
         spacing: 12px;
         Text { text: root.text; font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-        Switch { checked: root.checked; toggled => { root.toggled(self.checked); } accessible-label: root.text; }
+        Switch { checked: root.checked; toggled => { root.toggled(self.checked); } accessible-label: root.label; }
     }
 }
+
 
 // rounded label; long text wraps inside it (never wider than the space it is given)
 component Pill inherits Rectangle {
@@ -511,6 +514,24 @@ component Card inherits Rectangle {
     border-radius: 18px;
     // the layout audit checks that what a card holds stays inside it
     accessible-role: groupbox; accessible-label: "card";
+}
+
+// a settings group: its title, then its rows, in a card
+component Section inherits Card {
+    in property <string> title;
+    VerticalLayout {
+        padding: 16px; spacing: 14px;
+        Text { text: root.title; font-size: 13px * Theme.text-scale; font-weight: 700; letter-spacing: 1px; color: Theme.accent; wrap: word-wrap; }
+        @children
+    }
+}
+
+component SettingLabel inherits Text {
+    font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap;
+}
+
+component SettingNote inherits Text {
+    font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
 }
 
 component TopBar inherits Rectangle {
@@ -1536,93 +1557,106 @@ export component AppWindow inherits Window {
                 TopBar { title: @tr("Settings"); show-back: false; }
                 Scroller {
                     vertical-stretch: 1;
-                    Text { text: @tr("Language"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    // language names are never translated
-                    Segmented { options: ["English", "Français"]; selected: root.language-index; picked(i) => { root.set-language(i); } }
-                    ToggleRow { text: @tr("Furigana (readings above kanji)"); checked: root.furigana; toggled(v) => { root.set-furigana(v); } }
-                    ToggleRow { text: @tr("Show the translation before answering"); checked: root.english; toggled(v) => { root.set-english(v); } }
-                    ToggleRow { text: @tr("Convert romaji to kana"); checked: root.romaji; toggled(v) => { root.set-romaji(v); } }
-                    ToggleRow { text: @tr("Remind me when grammar reviews are due"); checked: root.notifications; toggled(v) => { root.set-notifications(v); } }
-                    ToggleRow { text: @tr("Remind me when word reviews are due"); checked: root.word-notifications; toggled(v) => { root.set-word-notifications(v); } }
-                    ToggleRow { text: @tr("Vibrate when an answer is checked"); checked: root.haptics; toggled(v) => { root.set-haptics(v); } }
-                    Text { text: @tr("Daily goal (new points per day)"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    Segmented {
-                        options: ["3", "5", "10"];
-                        labels: [@tr("{} new points a day", 3), @tr("{} new points a day", 5), @tr("{} new points a day", 10)];
-                        selected: root.batch-size == 3 ? 0 : root.batch-size == 10 ? 2 : 1;
-                        picked(i) => { root.set-batch([3, 5, 10][i]); }
+                    // ------------------------------------------------ how things look
+                    Section {
+                        title: @tr("Display");
+                        SettingLabel { text: @tr("Language"); }
+                        // language names are never translated
+                        Segmented { options: ["English", "Français"]; selected: root.language-index; picked(i) => { root.set-language(i); } }
+                        ToggleRow { text: @tr("Furigana (readings above kanji)"); checked: root.furigana; toggled(v) => { root.set-furigana(v); } }
+                        ToggleRow { text: @tr("Show the translation before answering"); checked: root.english; toggled(v) => { root.set-english(v); } }
+                        ToggleRow { text: @tr("Convert romaji to kana"); checked: root.romaji; toggled(v) => { root.set-romaji(v); } }
+                        ToggleRow { text: @tr("Vibrate when an answer is checked"); checked: root.haptics; toggled(v) => { root.set-haptics(v); } }
                     }
-                    Text { text: @tr("New day starts at"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Btn { text: "−"; accessible-label: @tr("Start the day earlier"); width: 64px; clicked => { root.set-day-start(root.day-start + 23); } }
-                        FitText {
-                            text: @tr("{}:00", root.day-start); horizontal-stretch: 1;
-                            font-size: 20px * Theme.text-scale; font-weight: 600; color: Theme.fg;
-                            horizontal-alignment: center; vertical-alignment: center;
+                    // ------------------------------------------------ how much, when
+                    Section {
+                        title: @tr("Daily study");
+                        SettingLabel { text: @tr("New grammar points per day"); }
+                        Segmented {
+                            options: ["3", "5", "10"];
+                            labels: [@tr("{} new points a day", 3), @tr("{} new points a day", 5), @tr("{} new points a day", 10)];
+                            selected: root.batch-size == 3 ? 0 : root.batch-size == 10 ? 2 : 1;
+                            picked(i) => { root.set-batch([3, 5, 10][i]); }
                         }
-                        Btn { text: "+"; accessible-label: @tr("Start the day later"); width: 64px; clicked => { root.set-day-start(root.day-start + 1); } }
+                        SettingLabel { text: @tr("New words per day"); }
+                        Segmented {
+                            options: ["5", "10", "20"];
+                            labels: [@tr("{} new words a day", 5), @tr("{} new words a day", 10), @tr("{} new words a day", 20)];
+                            selected: root.vocab-goal == 5 ? 0 : root.vocab-goal == 20 ? 2 : 1;
+                            picked(i) => { root.set-vocab-goal([5, 10, 20][i]); }
+                        }
+                        SettingLabel { text: @tr("Start lessons at"); }
+                        Segmented { options: ["N5", "N4", "N3", "N2", "N1"]; selected: root.start-level-index; picked(i) => { root.set-start-level(i); } }
+                        SettingNote { text: @tr("Lessons (grammar and words) teach this level, then the ones above. Lower levels stay unlearned (not reviewed) until you pick them again."); }
+                        SettingLabel { text: @tr("New day starts at"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Btn { text: "−"; accessible-label: @tr("Start the day earlier"); width: 64px; clicked => { root.set-day-start(root.day-start + 23); } }
+                            FitText {
+                                text: @tr("{}:00", root.day-start); horizontal-stretch: 1;
+                                font-size: 20px * Theme.text-scale; font-weight: 600; color: Theme.fg;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            Btn { text: "+"; accessible-label: @tr("Start the day later"); width: 64px; clicked => { root.set-day-start(root.day-start + 1); } }
+                        }
+                        SettingNote { text: @tr("For the daily goal, the streak and the stats: with 4:00, a session at 1 AM still counts for the day before."); }
+                        SettingLabel { text: @tr("Target retention (FSRS)"); }
+                        Segmented { options: ["85%", "90%", "95%"]; selected: root.retention-index; picked(i) => { root.set-retention(i); } }
+                        SettingNote { text: @tr("Higher retention = more frequent reviews. 90% is a good default."); }
                     }
-                    Text {
-                        text: @tr("For the daily goal, the streak and the stats: with 4:00, a session at 1 AM still counts for the day before.");
-                        font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
+                    // ------------------------------------------------ notifications
+                    Section {
+                        title: @tr("Reminders");
+                        ToggleRow { text: @tr("Grammar reviews"); label: @tr("Remind me when grammar reviews are due"); checked: root.notifications; toggled(v) => { root.set-notifications(v); } }
+                        ToggleRow { text: @tr("Word reviews"); label: @tr("Remind me when word reviews are due"); checked: root.word-notifications; toggled(v) => { root.set-word-notifications(v); } }
+                        SettingNote { text: @tr("A notification when reviews are due, one for each."); }
                     }
-                    Text { text: @tr("Start lessons at"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    Segmented { options: ["N5", "N4", "N3", "N2", "N1"]; selected: root.start-level-index; picked(i) => { root.set-start-level(i); } }
-                    Text {
-                        text: @tr("Lessons (grammar and words) teach this level, then the ones above. Lower levels stay unlearned (not reviewed) until you pick them again.");
-                        font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
+                    // ------------------------------------------------ backup, exports, reset
+                    Section {
+                        title: @tr("Your data");
+                        SettingLabel { text: @tr("Backup"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Btn { text: @tr("Export progress"); horizontal-stretch: 1; clicked => { root.export-progress(); } }
+                            Btn { text: @tr("Import progress"); horizontal-stretch: 1; clicked => { root.confirm-import = true; } }
+                        }
+                        Text {
+                            text: root.backup-status != "" ? root.backup-status
+                                : @tr("Your progress is only stored on this phone: export it now and then (Drive, email, …) to keep a copy.");
+                            font-size: 13px * Theme.text-scale; color: root.backup-status != "" ? Theme.fg : Theme.muted; wrap: word-wrap;
+                        }
+                        SettingLabel { text: @tr("Answer history"); }
+                        // side by side, or one above the other on a narrow screen
+                        for row in (self.width < 300px * Theme.text-scale ? [["grammar"], ["words"]] : [["grammar", "words"]]): HorizontalLayout {
+                            spacing: 8px;
+                            for kind in row: Btn {
+                                text: kind == "grammar" ? @tr("Grammar (CSV)") : @tr("Words (CSV)"); horizontal-stretch: 1;
+                                clicked => { root.export-answers(kind); }
+                            }
+                        }
+                        SettingNote { text: @tr("Every answer with its time, thinking time, rating and level, to study in a spreadsheet."); }
+                        if root.report-count > 0: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Share reports ({})", root.report-count); clicked => { root.export-reports(); } }
+                        }
+                        Rectangle { height: 1px; background: #4a4658; }
+                        HorizontalLayout { alignment: start; Btn { text: @tr("Reset all progress"); clicked => { root.confirm-reset = true; } } }
                     }
-                    Text { text: @tr("New words per day"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    Segmented {
-                        options: ["5", "10", "20"];
-                        labels: [@tr("{} new words a day", 5), @tr("{} new words a day", 10), @tr("{} new words a day", 20)];
-                        selected: root.vocab-goal == 5 ? 0 : root.vocab-goal == 20 ? 2 : 1;
-                        picked(i) => { root.set-vocab-goal([5, 10, 20][i]); }
-                    }
-                    Text { text: @tr("Target retention (FSRS)"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    Segmented { options: ["85%", "90%", "95%"]; selected: root.retention-index; picked(i) => { root.set-retention(i); } }
-                    Text { text: @tr("Higher retention = more frequent reviews. 90% is a good default."); font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
-                    Text { text: @tr("Backup"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Btn { text: @tr("Export progress"); horizontal-stretch: 1; clicked => { root.export-progress(); } }
-                        Btn { text: @tr("Import progress"); horizontal-stretch: 1; clicked => { root.confirm-import = true; } }
-                    }
-                    Text {
-                        text: root.backup-status != "" ? root.backup-status
-                            : @tr("Your progress is only stored on this phone: export it now and then (Drive, email, …) to keep a copy.");
-                        font-size: 13px * Theme.text-scale; color: root.backup-status != "" ? Theme.fg : Theme.muted; wrap: word-wrap;
-                    }
-                    if root.report-count > 0: HorizontalLayout {
-                        alignment: start;
-                        Btn { text: @tr("Share reports ({})", root.report-count); clicked => { root.export-reports(); } }
-                    }
-                    Text { text: @tr("Answer history"); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Btn { text: @tr("Grammar (CSV)"); horizontal-stretch: 1; clicked => { root.export-answers("grammar"); } }
-                        Btn { text: @tr("Words (CSV)"); horizontal-stretch: 1; clicked => { root.export-answers("words"); } }
-                    }
-                    Text {
-                        text: @tr("Every answer with its time, thinking time, rating and level, to study in a spreadsheet.");
-                        font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
-                    }
-                    HorizontalLayout { alignment: start; Btn { text: @tr("Reset all progress"); clicked => { root.confirm-reset = true; } } }
-                    Text { text: @tr("Version {}", root.app-version); font-size: 17px * Theme.text-scale; color: Theme.fg; wrap: word-wrap; }
-                    if root.updates-possible: ToggleRow {
-                        text: @tr("Look for new versions on GitHub (once a day)");
-                        checked: root.check-updates;
-                        toggled(v) => { root.set-check-updates(v); }
-                    }
-                    if root.updates-possible && root.check-updates: HorizontalLayout {
-                        alignment: start;
-                        Btn { text: @tr("Check now"); clicked => { root.check-updates-now(); } }
-                    }
-                    if root.update-status != "": Text { text: root.update-status; font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
-                    Text {
-                        text: @tr("Most example sentences come from Tatoeba (tatoeba.org), licensed CC-BY 2.0 FR, and show their Tatoeba number and contributor. A few were written for this app and are marked as such.");
-                        font-size: 13px * Theme.text-scale; color: Theme.muted; wrap: word-wrap;
+                    // ------------------------------------------------ version, updates, credits
+                    Section {
+                        title: @tr("About");
+                        SettingLabel { text: @tr("Version {}", root.app-version); }
+                        if root.updates-possible: ToggleRow {
+                            text: @tr("Look for new versions on GitHub (once a day)");
+                            checked: root.check-updates;
+                            toggled(v) => { root.set-check-updates(v); }
+                        }
+                        if root.updates-possible && root.check-updates: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Check now"); clicked => { root.check-updates-now(); } }
+                        }
+                        if root.update-status != "": SettingNote { text: root.update-status; }
+                        SettingNote { text: @tr("Most example sentences come from Tatoeba (tatoeba.org), licensed CC-BY 2.0 FR, and show their Tatoeba number and contributor. A few were written for this app and are marked as such."); }
                     }
                 }
             }
