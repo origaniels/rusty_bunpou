@@ -23,3 +23,7 @@ target/
 *.iml
 .DS_Store
 rust/android/app/src/main/jniLibs/
+
+# research sandboxes
+research/**/*.pkl
+research/**/*.out
