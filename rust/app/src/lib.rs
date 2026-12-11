@@ -1206,6 +1206,15 @@ fn refresh_quiz(ui: &AppWindow, content: &Content, st: &State) {
                 (false, true) => "Compté juste : la phrase utilise simplement la forme neutre.",
             }
             .into();
+        } else if sess.verdict == Some(Verdict::Correct) && sess.missed {
+            // right after a retry or after seeing the answer: no rating here, which would look
+            // like a bug without a word
+            q.note = if fr {
+                "Déjà compté comme raté : ce point revient plus tard dans la session, à noter à ce moment-là."
+            } else {
+                "Already counted as missed: this point comes back later in the session, rate it then."
+            }
+            .into();
         }
         q.reported = st.progress.reports.iter().any(|r| r.point == p.id && r.sentence == s.id);
         ui.set_notes(point_data(content, st, &p.id));

@@ -402,6 +402,26 @@ fn tapping_check_twice_with_nothing_typed_shows_the_answer() {
 }
 
 #[test]
+fn retrying_after_seeing_the_answer_says_why_there_is_no_rating() {
+    let t = setup();
+    start_lesson_quiz(&t);
+    let id = t.app.state.borrow().session.as_ref().unwrap().point.clone().unwrap();
+    t.press("Check");
+    t.press("Show answer");
+    t.press("Retry");
+    let a = t.correct_answer();
+    t.type_and_enter(&a);
+    let q = t.app.ui.get_quiz();
+    assert!(q.verdict == 1 && !q.rate, "missed already: no rating");
+    assert!(t.exists("Next"));
+    assert!(q.note.contains("comes back later"), "{}", q.note);
+    // Next goes on, and the point does come back to be rated
+    t.press("Next");
+    let st = t.app.state.borrow();
+    assert!(st.session.as_ref().unwrap().has_pending(&id));
+}
+
+#[test]
 fn a_right_answer_is_rated_with_four_buttons_and_logged_with_its_metadata() {
     let t = setup();
     start_lesson_quiz(&t);
