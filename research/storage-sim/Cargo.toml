@@ -1,0 +1,10 @@
+[package]
+name = "storage-sim"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+bunpo-core = { path = "../../rust/core" }
+serde_json = "1"
+fastrand = "2"
+[profile.release]
+debug = false
