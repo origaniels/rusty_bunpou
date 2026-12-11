@@ -402,12 +402,30 @@ fn tapping_check_twice_with_nothing_typed_shows_the_answer() {
 }
 
 #[test]
-fn retrying_after_seeing_the_answer_says_why_there_is_no_rating() {
+fn retry_after_showing_the_answer_takes_it_back() {
     let t = setup();
     start_lesson_quiz(&t);
     let id = t.app.state.borrow().session.as_ref().unwrap().point.clone().unwrap();
     t.press("Check");
     t.press("Show answer");
+    t.press("Retry");
+    assert_eq!(t.app.ui.get_quiz().verdict, 0, "back to answering");
+    let a = t.correct_answer();
+    t.type_and_enter(&a);
+    let q = t.app.ui.get_quiz();
+    assert!(q.verdict == 1 && q.rate && q.note.is_empty(), "a normal right answer, rated");
+    t.press("Good");
+    let st = t.app.state.borrow();
+    assert!(!st.session.as_ref().unwrap().has_pending(&id), "not a miss");
+}
+
+#[test]
+fn a_right_answer_after_retry_says_why_there_is_no_rating() {
+    let t = setup();
+    start_lesson_quiz(&t);
+    let id = t.app.state.borrow().session.as_ref().unwrap().point.clone().unwrap();
+    t.type_and_enter("ぜったいちがう");
+    assert_eq!(t.app.ui.get_quiz().verdict, 2);
     t.press("Retry");
     let a = t.correct_answer();
     t.type_and_enter(&a);
@@ -415,7 +433,6 @@ fn retrying_after_seeing_the_answer_says_why_there_is_no_rating() {
     assert!(q.verdict == 1 && !q.rate, "missed already: no rating");
     assert!(t.exists("Next"));
     assert!(q.note.contains("comes back later"), "{}", q.note);
-    // Next goes on, and the point does come back to be rated
     t.press("Next");
     let st = t.app.state.borrow();
     assert!(st.session.as_ref().unwrap().has_pending(&id));

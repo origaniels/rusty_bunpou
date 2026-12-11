@@ -268,10 +268,9 @@ impl Session {
     /// The user edits a wrong answer: back to answering, as a typo fix. Returns true if it switched.
     pub fn edit_after_wrong(&mut self) -> bool {
         if self.verdict == Some(Verdict::Wrong) && self.gave_up {
-            // the answer was shown: typing it now is a retry, not a typo fix
+            // the answer was shown by mistake: taken back, not a miss (see `retry`)
             self.verdict = None;
             self.gave_up = false;
-            self.missed = true;
             return true;
         }
         if self.verdict == Some(Verdict::Wrong) {
@@ -339,9 +338,10 @@ impl Session {
         }
     }
 
-    /// Try again after a wrong answer; the item still counts as missed.
+    /// Try again after a wrong answer; the item still counts as missed. After giving up it takes
+    /// the answer back instead: showing it was a slip of the finger, not a miss.
     pub fn retry(&mut self) {
-        if self.verdict == Some(Verdict::Wrong) {
+        if self.verdict == Some(Verdict::Wrong) && !self.gave_up {
             self.missed = true;
         }
         self.fixing_typo = false;

@@ -127,8 +127,10 @@ takes about 6 minutes (tokenization is cached in `data/build/tokens.pkl`).
 - Tapping the sentence (accessible label "Answer here") focuses the field and brings the keyboard
   back if Back hid it (`open-keyboard` in `AnswerField`); not once the answer is right.
 - With the field empty, Check asks "Show answer" for 3 s; a second tap gives up (`Session::give_up`):
-  a wrong answer, no Typo, and typing the answer afterwards is a retry. The clear button is hidden
-  once the answer is right.
+  a wrong answer, no Typo. Retry (or typing into the field) takes it back as a slip: answering then
+  is a normal first try, rated if right. Retry after a wrong *typed* answer is still a miss; a right
+  answer then gets a note instead of the ratings (the point comes back later in the session). The
+  clear button is hidden once the answer is right.
 - The answer in the other politeness (`polite`) counts as right, with a note saying the sentence uses
   the other form, unless the point is about politeness (`polite_matters`): then it gets a hint.
 - Leaving a quiz keeps it (`Progress.paused`, saved after every answer): Home offers "Resume reviews

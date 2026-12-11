@@ -318,15 +318,52 @@ fn giving_up_shows_the_answer_as_a_miss_with_no_typo_fix() {
     // "typo" makes no sense: nothing was typed
     s.override_correct();
     assert_eq!(s.verdict, Some(bunpo_core::session::Verdict::Wrong));
-    // typing the answer now is a retry: right, but missed
-    assert!(s.edit_after_wrong());
-    assert!(!s.gave_up && s.missed && !s.fixing_typo);
-    answer(&mut s, &c, true);
-    assert!(!s.needs_rating(), "practice only");
+    // Next: a miss
     s.next(&c, &mut p);
     let e = p.log.last().unwrap();
     assert_eq!((e.point.as_str(), e.grade), (first.as_str(), 1), "graded wrong");
     assert!(p.card(&first).due < now + DAY, "comes back soon");
     // the next item starts afresh
     assert!(!s.gave_up && s.verdict.is_none());
+}
+
+#[test]
+fn taking_back_a_shown_answer_is_not_a_miss() {
+    let c = Content::bundled();
+    clock::reset();
+    let now = clock::now_ms();
+    for by_typing in [false, true] {
+        let (mut p, ids) = learned(&c, 2, now - 3 * DAY, now - DAY);
+        let mut s = Session::new(&c, &p, ids.clone(), false);
+        let first = s.point.clone().unwrap();
+        assert!(s.give_up(&c));
+        // Retry, or typing straight into the field: the answer was shown by mistake
+        if by_typing {
+            assert!(s.edit_after_wrong());
+        } else {
+            s.retry();
+        }
+        assert!(!s.gave_up && !s.missed && !s.fixing_typo && s.verdict.is_none());
+        answer(&mut s, &c, true);
+        assert!(s.needs_rating(), "a normal right answer");
+        s.rate(&c, &mut p, 3);
+        let e = p.log.last().unwrap();
+        assert_eq!((e.point.as_str(), e.grade, e.practice), (first.as_str(), 3, false));
+        assert!(!s.has_pending(&first), "doesn't come back");
+    }
+}
+
+#[test]
+fn retry_after_a_wrong_answer_is_still_a_miss() {
+    let c = Content::bundled();
+    clock::reset();
+    let now = clock::now_ms();
+    let (p, ids) = learned(&c, 2, now - 3 * DAY, now - DAY);
+    let mut s = Session::new(&c, &p, ids, false);
+    answer(&mut s, &c, false);
+    assert_eq!(s.verdict, Some(bunpo_core::session::Verdict::Wrong));
+    s.retry();
+    assert!(s.missed);
+    answer(&mut s, &c, true);
+    assert!(!s.needs_rating());
 }
