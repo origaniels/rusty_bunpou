@@ -122,6 +122,10 @@ FORMS: dict[str, list[tuple[str, ...]]] = {
 SAME: dict[str, list[tuple[str, ...]]] = {
     "gurai": [("くらい", "ぐらい")],
     "hodo_nai": [("くらい", "ぐらい")],
+    "goro": [("ごろ", "ころ")],
+    # 得る reads うる or える after these (ありえる, なしうる, されうる); not 考ええる
+    "eru": [("りうる", "りえる"), ("しうる", "しえる"), ("れうる", "れえる")],
+    "you_ga": [("うと", "うが")],
 }
 
 
@@ -218,7 +222,7 @@ _TA = {"う": "った", "つ": "った", "る": "った", "く": "いた", "ぐ"
 def _kind(ct: str) -> str:
     if ct.startswith("五段"):
         return "godan"
-    if "一段" in ct:
+    if "一段" in ct or ct == "助動詞-レル":  # passive / potential られる conjugate like 食べる
         return "ichidan"
     if ct.startswith("サ行変格"):
         return "suru"
@@ -338,8 +342,12 @@ def polite_swaps(ts: list[Tok], a: int, b: int) -> list[str]:
     if s[-2:] == ["だっ", "た"]:
         add(span[:-2], "でした")
         return out
-    # い-adjective (or ない / たい / らしい): + です
-    if last.p1 == "形容詞" or last.lemma in ("ない", "無い", "たい", "らしい") and last.p1 in ("助動詞", "形容詞"):
+    # 風邪みたい → みたいです
+    if last.s == "みたい":
+        add(span, "です")
+        return out
+    # い-adjective (also as an ending: やすい, にくい, っぽい; or ない / たい / らしい): + です
+    if last.p1 == "形容詞" or last.ct == "形容詞" or last.lemma in ("ない", "無い", "たい", "らしい") and last.p1 in ("助動詞", "形容詞"):
         if last.cf.startswith("終止形") or last.cf.startswith("連体形"):
             # 行かない → 行きません (a verb's negative); 高くない → 高くないです
             if last.lemma in ("ない",) and len(span) > 1 and span[-2].p1 in ("動詞", "助動詞") and span[-2].p1 != "形容詞":
@@ -353,19 +361,19 @@ def polite_swaps(ts: list[Tok], a: int, b: int) -> list[str]:
         return out
     if s[-1] == "た" and len(span) > 1:
         v = span[-2]
-        if v.p1 == "形容詞" or v.lemma in ("ない", "たい"):  # 高かった → 高かったです, 行かなかった → 行きませんでした
+        if v.p1 == "形容詞" or v.ct == "形容詞" or v.lemma in ("ない", "たい"):  # 高かった → 高かったです, 行かなかった → 行きませんでした
             if v.lemma == "ない" and len(span) > 2 and span[-3].p1 in ("動詞", "助動詞"):
                 stem = conjugate(span[-3].base_kana, span[-3].ct, "i")
                 if stem and span[-3].cf.startswith("未然形"):
                     add(span[:-3], stem + "ませんでした")
             add(span, "です")
             return out
-        if v.p1 in ("動詞", "助動詞") and v.ct != "*":
+        if v.p1 in ("動詞", "助動詞", "接尾辞") and v.ct != "*":  # 接尾辞: 嫌がった → 嫌がりました
             stem = conjugate(v.base_kana, v.ct, "i")
             if stem:
                 add(span[:-2], stem + "ました")
         return out
-    if last.p1 in ("動詞", "助動詞") and last.cf.startswith("終止形") and last.ct != "*" and last.lemma not in ("だ", "ます", "です", "た"):
+    if last.p1 in ("動詞", "助動詞", "接尾辞") and last.cf.startswith("終止形") and last.ct != "*" and last.lemma not in ("だ", "ます", "です", "た"):
         stem = conjugate(last.base_kana, last.ct, "i")
         if stem:
             add(span[:-1], stem + "ます")
