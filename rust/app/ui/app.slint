@@ -175,6 +175,9 @@ component SentenceView {
     }
     // the whole sentence, not only the blank: a short blank is a small target
     if tappable: Rectangle {
+        // at least a finger tall, even for a one-line sentence in a small font
+        height: max(root.height, 32px);
+        y: (root.height - self.height) / 2;
         TouchArea { clicked => { root.tapped(); } }
         accessible-role: button;
         accessible-label: @tr("Answer here");
@@ -186,13 +189,13 @@ component SentenceView {
 component Chip inherits Rectangle {
     in property <string> text;
     callback clicked();
-    height: 36px;
-    width: label.preferred-width + 24px;
+    height: 32px * Theme.text-scale;
+    width: label.preferred-width + 20px;
     border-radius: 8px;
     border-width: 1px;
     border-color: #5c596c;
     background: ta.pressed ? #ffffff1c : transparent;
-    label := FitText { text: root.text; font-size: 16px * Theme.text-scale; color: Theme.fg; }
+    label := FitText { text: root.text; font-size: 14px * Theme.text-scale; color: Theme.fg; }
     ta := TouchArea { clicked => { root.clicked(); } }
     accessible-role: button;
     accessible-label: root.text;
@@ -327,7 +330,7 @@ component AnswerField inherits Rectangle {
             ti.focus();
         }
     }
-    min-height: 56px;
+    min-height: 44px;
     // takes the room left next to the button (the placeholder must not make it wider)
     horizontal-stretch: 1;
     min-width: 80px;
@@ -356,7 +359,7 @@ component AnswerField inherits Rectangle {
                 width: 100%; height: 100%;
                 vertical-alignment: center;
                 single-line: true;
-                font-size: 22px * Theme.text-scale;
+                font-size: 18px * Theme.text-scale;
                 color: Theme.fg;
                 // no suggestions/autocorrect: the keyboard must not "fix" romaji we convert to kana
                 input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
@@ -501,11 +504,12 @@ component ToggleRow {
 component Pill inherits Rectangle {
     in property <string> text;
     in property <color> fill: #4a4658;
+    in property <length> font-size: 15px * Theme.text-scale;
     background: fill;
     border-radius: min(self.height / 2, 18px);
     HorizontalLayout {
-        padding-left: 12px; padding-right: 12px; padding-top: 6px; padding-bottom: 6px;
-        label := Text { text: root.text; color: Theme.fg; font-size: 15px * Theme.text-scale; font-weight: 600; wrap: word-wrap; }
+        padding-left: root.font-size * 0.8; padding-right: root.font-size * 0.8; padding-top: root.font-size * 0.3; padding-bottom: root.font-size * 0.3;
+        label := Text { text: root.text; color: Theme.fg; font-size: root.font-size; font-weight: 600; wrap: word-wrap; }
     }
 }
 
@@ -605,20 +609,20 @@ component QuizBar inherits Rectangle {
     accessible-role: groupbox; accessible-label: "bar";
     VerticalLayout {
         HorizontalLayout {
-            min-height: 56px;
-            padding-left: 8px; padding-right: 18px; spacing: 6px;
+            min-height: 44px;
+            padding-left: 4px; padding-right: 16px; spacing: 4px;
             VerticalLayout { alignment: center; BackBtn { clicked => { root.back(); } } }
-            Text { text: root.title; font-size: 21px * Theme.text-scale; font-weight: 700; color: Theme.fg; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            Text { text: root.title; font-size: 17px * Theme.text-scale; font-weight: 700; color: Theme.fg; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             // room for the longest count ("999 / 999") whatever the count is: on a phone the room
             // once seen to lag behind the text ("11 / 1" shown for "11 / 11")
             FitText {
-                text: root.count; font-size: 17px * Theme.text-scale; font-weight: 600; color: Theme.muted;
+                text: root.count; font-size: 14px * Theme.text-scale; font-weight: 600; color: Theme.muted;
                 vertical-alignment: center; horizontal-alignment: right; min-width: widest.preferred-width;
             }
-            widest := Text { text: "999 / 999"; font-size: 17px * Theme.text-scale; font-weight: 600; visible: false; width: 0; }
+            widest := Text { text: "999 / 999"; font-size: 14px * Theme.text-scale; font-weight: 600; visible: false; width: 0; }
         }
         Rectangle {
-            height: 4px; background: #3a3846;
+            height: 3px; background: #3a3846;
             Rectangle { x: 0; width: parent.width * clamp(root.progress, 0, 1); background: Theme.accent; }
         }
     }
@@ -1161,33 +1165,33 @@ export component AppWindow inherits Window {
                 }
                 Scroller {
                     vertical-stretch: 1;
-                    spacing: 14px;
-                    pad: 16px;
+                    spacing: 8px;
+                    pad: 10px;
                     // the question: sentence, translation, hint
                     Card {
                         background: #211f28;
                         VerticalLayout {
-                            padding: 16px; padding-top: 12px; spacing: 12px;
+                            padding: 12px; padding-top: 6px; spacing: 6px;
                             SentenceView {
                                 key: root.quiz.key;
                                 mode: root.quiz.verdict == 0 ? 1 : 2;
                                 typed: root.quiz-preview;
                                 furigana: root.furigana;
-                                font-size: 26px * Theme.text-scale;
+                                font-size: 21px * Theme.text-scale;
                                 frame-color: root.quiz.verdict == 0 ? Theme.accent : root.quiz.verdict == 1 ? Theme.good : Theme.bad;
                                 // tap the sentence to type (once right, the answer can't change)
                                 tappable: root.quiz.verdict != 1;
                                 tapped => { answer.open-keyboard(); }
                             }
-                            if root.english || root.quiz.verdict != 0: Text { text: root.quiz.en; font-size: 17px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
+                            if root.english || root.quiz.verdict != 0: Text { text: root.quiz.en; font-size: 14px * Theme.text-scale; color: Theme.muted; wrap: word-wrap; }
                             // a new bubble for each hint, not the last one resized: on a phone it once kept
                             // the size of the hint before, cutting the new one off
-                            for hint in [root.quiz.hint]: HorizontalLayout { alignment: start; Pill { text: hint; } }
+                            for hint in [root.quiz.hint]: HorizontalLayout { alignment: start; Pill { text: hint; font-size: 13px * Theme.text-scale; } }
                         }
                     }
                     if root.quiz.nudge != "" && root.quiz.verdict == 0: Text {
                         text: root.quiz.nudge;
-                        font-size: 17px * Theme.text-scale; font-weight: 700; color: Theme.gold; wrap: word-wrap;
+                        font-size: 15px * Theme.text-scale; font-weight: 700; color: Theme.gold; wrap: word-wrap;
                     }
                     if root.quiz.fixing-typo: Text {
                         text: @tr("Fixing a typo: if the answer is right now, it counts as right.");
@@ -1200,40 +1204,40 @@ export component AppWindow inherits Window {
                     // the result: tinted green or red, with a stripe on the left
                     if root.quiz.verdict != 0: result := Rectangle {
                         property <color> tone: root.quiz.verdict == 1 ? Theme.good : Theme.bad;
-                        border-radius: 16px;
+                        border-radius: 12px;
                         clip: true;
                         background: self.tone.with-alpha(0.10);
                         Rectangle { x: 0; width: 4px; background: result.tone; }
                         VerticalLayout {
-                            padding-left: 20px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 6px;
+                            padding-left: 14px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px; spacing: 4px;
                             Text {
                                 text: root.quiz.verdict == 1 ? @tr("Correct!") : root.quiz.gave-up ? @tr("The answer was") : @tr("Not quite");
-                                color: result.tone; font-size: 18px * Theme.text-scale; font-weight: 700; wrap: word-wrap;
+                                color: result.tone; font-size: 15px * Theme.text-scale; font-weight: 700; wrap: word-wrap;
                             }
-                            if root.quiz.note != "": Text { text: root.quiz.note; color: Theme.fg; font-size: 15px * Theme.text-scale; wrap: word-wrap; }
+                            if root.quiz.note != "": Text { text: root.quiz.note; color: Theme.fg; font-size: 14px * Theme.text-scale; wrap: word-wrap; }
                             if root.quiz.verdict == 2 && !root.quiz.gave-up: HorizontalLayout {
                                 spacing: 8px;
-                                Text { text: @tr("You wrote"); color: Theme.muted; font-size: 16px * Theme.text-scale; vertical-alignment: center; }
-                                Text { text: root.quiz.last-answer; color: Theme.bad; font-size: 19px * Theme.text-scale; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                Text { text: @tr("You wrote"); color: Theme.muted; font-size: 13px * Theme.text-scale; vertical-alignment: center; }
+                                Text { text: root.quiz.last-answer; color: Theme.bad; font-size: 16px * Theme.text-scale; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                             }
                             HorizontalLayout {
                                 spacing: 8px;
-                                Text { text: @tr("Answer"); color: Theme.muted; font-size: 16px * Theme.text-scale; vertical-alignment: center; }
-                                Text { text: root.quiz.answer; color: Theme.fg; font-size: 19px * Theme.text-scale; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                Text { text: @tr("Answer"); color: Theme.muted; font-size: 13px * Theme.text-scale; vertical-alignment: center; }
+                                Text { text: root.quiz.answer; color: Theme.fg; font-size: 16px * Theme.text-scale; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                             }
-                            Text { text: root.quiz.grammar-line; color: Theme.muted; font-size: 14px * Theme.text-scale; wrap: word-wrap; }
+                            Text { text: root.quiz.grammar-line; color: Theme.muted; font-size: 12px * Theme.text-scale; wrap: word-wrap; }
                         }
                     }
                     if root.quiz.verdict != 0 && root.quiz.words.length > 0: VerticalLayout {
-                        spacing: 8px; padding-top: 4px;
-                        Text { text: @tr("Look up in Takoboto"); font-size: 12px * Theme.text-scale; font-weight: 700; letter-spacing: 1px; color: #7d7a8a; wrap: word-wrap; }
+                        spacing: 6px; padding-top: 2px;
+                        Text { text: @tr("Look up in Takoboto"); font-size: 11px * Theme.text-scale; font-weight: 700; letter-spacing: 1px; color: #7d7a8a; wrap: word-wrap; }
                         // the scroller's content is the window width minus its padding
-                        for row in Logic.chip-rows(root.quiz.words, (root.width - 32px) / 1px, 16 * Theme.text-scale): HorizontalLayout {
+                        for row in Logic.chip-rows(root.quiz.words, (root.width - 20px) / 1px, 14 * Theme.text-scale): HorizontalLayout {
                             spacing: 8px; alignment: start;
                             for w in row.words: Chip { text: w; clicked => { answer.unfocus(); root.lookup(w); } }
                         }
                     }
-                    if root.quiz.verdict != 0: Text { text: root.quiz.attribution; font-size: 12px * Theme.text-scale; color: #77748a; wrap: word-wrap; }
+                    if root.quiz.verdict != 0: Text { text: root.quiz.attribution; font-size: 11px * Theme.text-scale; color: #77748a; wrap: word-wrap; }
                 }
                 // docked at the bottom (above the keyboard when it is open): what to do with the
                 // answer, then the field
@@ -1242,7 +1246,7 @@ export component AppWindow inherits Window {
                     accessible-role: groupbox; accessible-label: "bar";
                     property <bool> two-rows: self.width < 400px * Theme.text-scale;
                     VerticalLayout {
-                        padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 16px; spacing: 10px;
+                        padding-left: 10px; padding-right: 10px; padding-top: 6px; padding-bottom: 8px; spacing: 6px;
                         // report on its own on the left, the rest on the right (not above the keyboard
                         // on a phone held sideways: no room; Back closes the keyboard and brings them)
                         if root.quiz.verdict != 0 && (root.kb-height == 0 || root.height - root.kb-height > 240px): HorizontalLayout {
@@ -1316,20 +1320,20 @@ export component AppWindow inherits Window {
                         // the same); four in a row when they fit, else two rows
                         if root.quiz.rate && !rates.two-rows: HorizontalLayout {
                             spacing: 8px;
-                            GradeBtn { text: @tr("Again"); tone: Theme.bad; clicked => { root.quiz-rate(1); } }
-                            GradeBtn { text: @tr("Hard"); tone: Theme.gold; clicked => { root.quiz-rate(2); } }
-                            GradeBtn { text: @tr("Good"); tone: Theme.good; clicked => { root.quiz-rate(3); } }
-                            GradeBtn { text: @tr("Easy"); tone: Theme.accent; clicked => { root.quiz-rate(4); } }
+                            GradeBtn { min-height: 44px; text: @tr("Again"); tone: Theme.bad; clicked => { root.quiz-rate(1); } }
+                            GradeBtn { min-height: 44px; text: @tr("Hard"); tone: Theme.gold; clicked => { root.quiz-rate(2); } }
+                            GradeBtn { min-height: 44px; text: @tr("Good"); tone: Theme.good; clicked => { root.quiz-rate(3); } }
+                            GradeBtn { min-height: 44px; text: @tr("Easy"); tone: Theme.accent; clicked => { root.quiz-rate(4); } }
                         }
                         if root.quiz.rate && rates.two-rows: HorizontalLayout {
                             spacing: 8px;
-                            GradeBtn { text: @tr("Again"); tone: Theme.bad; clicked => { root.quiz-rate(1); } }
-                            GradeBtn { text: @tr("Hard"); tone: Theme.gold; clicked => { root.quiz-rate(2); } }
+                            GradeBtn { min-height: 44px; text: @tr("Again"); tone: Theme.bad; clicked => { root.quiz-rate(1); } }
+                            GradeBtn { min-height: 44px; text: @tr("Hard"); tone: Theme.gold; clicked => { root.quiz-rate(2); } }
                         }
                         if root.quiz.rate && rates.two-rows: HorizontalLayout {
                             spacing: 8px;
-                            GradeBtn { text: @tr("Good"); tone: Theme.good; clicked => { root.quiz-rate(3); } }
-                            GradeBtn { text: @tr("Easy"); tone: Theme.accent; clicked => { root.quiz-rate(4); } }
+                            GradeBtn { min-height: 44px; text: @tr("Good"); tone: Theme.good; clicked => { root.quiz-rate(3); } }
+                            GradeBtn { min-height: 44px; text: @tr("Easy"); tone: Theme.accent; clicked => { root.quiz-rate(4); } }
                         }
                     }
                 }

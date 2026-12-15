@@ -1043,7 +1043,9 @@ fn check_every_screen_at(width: f32, french: bool, text_scale: f32) {
         t.app.ui.set_quiz(q);
         check("quiz, longest hint");
         let text = ElementHandle::find_by_accessible_label(&t.app.ui, &longest).next().expect("hint text");
-        if width < 500.0 {
+        // too long for one line, it wraps instead of running off the side
+        assert!(text.size().width <= width, "the longest hint fits the width: {longest}");
+        if width < 380.0 {
             assert!(text.size().height > 25.0, "a hint this long wraps: {longest}");
         }
     }
