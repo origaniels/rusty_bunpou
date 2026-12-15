@@ -77,6 +77,7 @@ POSITIVE = [
 
 # (point, sentence) — false positives seen in real Tatoeba sentences
 NEGATIVE = [
+    ("eru", "痛みなくして得るものなし。"),  # 得る: gain, not "can"
     ("wari_ni", "私たちは時間割に従って勉強する。"),  # 時間割: timetable
     ("ippou", "社会保険庁や厚生労働省への不信感は募る一方である。"),  # 一方だ: keeps growing
     ("sura", "フランス語すらすら読めるようになりたいなあ。"),

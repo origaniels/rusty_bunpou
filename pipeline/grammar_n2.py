@@ -341,7 +341,9 @@ P("kkonai", "〜っこない", "there's no way", "Verb stem + っこない",
 P("eru", "〜得る", "can, possible", "Verb stem + 得る (うる / える)",
   """得る (うる / える) after a verb stem means "can, possible": ありうる (possible), 考えうる (conceivable).
   The negative is えない: ありえない.""",
-  r"(?:得|う|え)(?:る|ない|ません)", "それは十分ありうることだ。", pre="v", check=first_lemma("得る"))
+  r"(?:得|う|え)(?:る|ない|ません)", "それは十分ありうることだ。", pre="v",
+  # right after a verb stem: 痛みなくして得る is "gain"
+  check=lambda t, i, k: t[i].lemma == "得る" and i > 0 and t[i - 1].p1 in ("動詞", "助動詞") and t[i - 1].cf.startswith("連用形"))
 P("nuku", "〜抜く", "do to the end", "Verb stem + 抜く",
   """抜く (ぬく) after a verb stem means "all the way through": 最後まで走り抜いた (ran to the very end).""",
   r"(?:抜|ぬ)(?:く|き|い|か)", "彼は最後まで走り抜いた。", pre="v", tail=True,
