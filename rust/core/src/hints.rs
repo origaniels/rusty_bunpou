@@ -126,23 +126,23 @@ fn particle_slip(s: &Sentence, t: &str) -> bool {
     false
 }
 
-/// The typed answer starts like the word in the hint (its stem: 話す → 話 / はな) but has another
-/// form. Returns the aspects that differ from the expected form.
+/// The typed answer starts like the word in the hint (its stem: 話す → 話 / はな), or shares most
+/// of the answer when there's no usable word, but has another form. Returns the aspects that
+/// differ from the expected form.
 fn form_slip(s: &Sentence, t: &str) -> Option<Vec<Aspect>> {
-    let hint = s.hint.as_ref()?;
-    let word = hint.split(" · ").next()?;
-    // "話す（はなす）" or just "いる"
+    let expected = s.answers.iter().map(|a| normalize(a)).find(|a| a.chars().all(crate::kana::is_kana))?;
+    // "話す（はなす） · past" or just "いる"
+    let word = s.hint.as_deref().and_then(|h| h.split(" · ").next()).unwrap_or("");
     let (written, reading) = match word.split_once('（') {
         Some((w, r)) => (w, r.trim_end_matches('）')),
         None => (word, word),
     };
-    let expected = s.answers.iter().map(|a| normalize(a)).find(|a| a.chars().all(crate::kana::is_kana))?;
     let stems: Vec<String> = [written, reading].iter().filter_map(|w| stem(&normalize(w))).collect();
     let same_word = if stems.is_empty() {
-        // a stem too short to tell (なる → な): most of the answer must be there instead
-        // (ならずにはいられない for ならずにはいられなかった)
+        // no word in the hint (ことになっている), or a stem too short to tell (なる → な): most
+        // of the answer must be there instead (ならずにはいられない for ならずにはいられなかった)
         let common = expected.chars().zip(t.chars()).take_while(|(a, b)| a == b).count();
-        common >= 3 && 2 * common >= expected.chars().count()
+        common >= 3 && 2 * common > expected.chars().count()
     } else {
         stems.iter().any(|st| t.starts_with(st.as_str()))
     };
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(nudge(&s, "にいきません"), Some(Nudge::Particle), "missing");
         assert_eq!(nudge(&s, "ではいきません"), Some(Nudge::Particle), "swapped");
         assert_eq!(nudge(&s, "にはをいきません"), Some(Nudge::Particle), "extra");
-        assert_eq!(nudge(&s, "にはいきます"), None, "not a particle slip (and no hint for the form)");
+        assert_eq!(nudge(&s, "にはいきます"), Some(Nudge::Form(vec![Aspect::Negative])), "not a particle slip: another form");
         // a particle point: another particle is just wrong
         let s = sentence(&["には"], None, &[("に", "p"), ("は", "p")]);
         assert_eq!(nudge(&s, "には"), None);
@@ -262,5 +262,11 @@ mod tests {
         // the other report: the tense of ざるをえない
         let s = sentence(&["働かざるをえなかった", "はたらかざるをえなかった"], Some("働く（はたらく） · past, negative"), &[("はたらか", "v"), ("ざる", "v"), ("を", "p"), ("え", "v"), ("なかっ", "v"), ("た", "v")]);
         assert_eq!(nudge(&s, "はたらかざるをえない"), Some(Nudge::Form(vec![Aspect::Tense])));
+        // no verb in the hint: the point's own ending in another tense
+        let s = sentence(&["ことになっていた"], None, &[]);
+        assert_eq!(nudge(&s, "ことになっている"), Some(Nudge::Form(vec![Aspect::Tense])));
+        assert_eq!(nudge(&s, "ことにした"), None, "another point");
+        let s = sentence(&["には"], None, &[("に", "p"), ("は", "p")]);
+        assert_eq!(nudge(&s, "にも"), None, "too short to tell");
     }
 }
