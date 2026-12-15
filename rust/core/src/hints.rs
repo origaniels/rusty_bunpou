@@ -136,11 +136,19 @@ fn form_slip(s: &Sentence, t: &str) -> Option<Vec<Aspect>> {
         Some((w, r)) => (w, r.trim_end_matches('）')),
         None => (word, word),
     };
+    let expected = s.answers.iter().map(|a| normalize(a)).find(|a| a.chars().all(crate::kana::is_kana))?;
     let stems: Vec<String> = [written, reading].iter().filter_map(|w| stem(&normalize(w))).collect();
-    if !stems.iter().any(|st| t.starts_with(st.as_str())) {
+    let same_word = if stems.is_empty() {
+        // a stem too short to tell (なる → な): most of the answer must be there instead
+        // (ならずにはいられない for ならずにはいられなかった)
+        let common = expected.chars().zip(t.chars()).take_while(|(a, b)| a == b).count();
+        common >= 3 && 2 * common >= expected.chars().count()
+    } else {
+        stems.iter().any(|st| t.starts_with(st.as_str()))
+    };
+    if !same_word {
         return None;
     }
-    let expected = s.answers.iter().map(|a| normalize(a)).find(|a| a.chars().all(crate::kana::is_kana))?;
     let (e, f) = (features(&expected), features(t));
     Some(ASPECTS.iter().enumerate().filter(|(i, _)| e[*i] != f[*i]).map(|(_, a)| *a).collect())
 }
@@ -247,5 +255,12 @@ mod tests {
         // 見る: み alone is too short to tell it's the same word
         let s = sentence(&["見た", "みた"], Some("見る（みる） · past"), &[("み", "v"), ("た", "v")]);
         assert_eq!(nudge(&s, "みず"), None);
+        // user report: なる is too short a stem, but most of the answer is there
+        let s = sentence(&["ならずにはいられなかった"], Some("なる · past, negative"), &[("なら", "v"), ("ず", "v"), ("に", "p"), ("は", "p"), ("い", "v"), ("られ", "v"), ("なかっ", "v"), ("た", "v")]);
+        assert_eq!(nudge(&s, "ならずにはいられない"), Some(Nudge::Form(vec![Aspect::Tense])));
+        assert_eq!(nudge(&s, "なれる"), None, "only the start of the word");
+        // the other report: the tense of ざるをえない
+        let s = sentence(&["働かざるをえなかった", "はたらかざるをえなかった"], Some("働く（はたらく） · past, negative"), &[("はたらか", "v"), ("ざる", "v"), ("を", "p"), ("え", "v"), ("なかっ", "v"), ("た", "v")]);
+        assert_eq!(nudge(&s, "はたらかざるをえない"), Some(Nudge::Form(vec![Aspect::Tense])));
     }
 }
