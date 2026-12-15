@@ -333,6 +333,21 @@ def test_built_hints_match_their_answers():
     assert not bad, bad
 
 
+@pytest.mark.parametrize("pid, sentence, blank", [
+    # user reports: the blank stopped on a contracted stem and left the て / た outside
+    ("nuku", "山を掘りぬいて、トンネルを作った。", "掘りぬいて"),
+    ("zurai", "居づらかったから、帰ったんだ。", "居づらかった"),
+    ("garu", "彼は死ぬのを怖がっている。", "怖がって"),
+    # a full stem stays as it was: 食べ過ぎ|た would be wrong anyway, the point's own tail
+    ("sugiru", "昨日は食べ過ぎた。", "食べ過ぎた"),
+])
+def test_blank_takes_the_te_or_ta_of_a_contracted_stem(pid, sentence, blank):
+    toks = tokenize(sentence)
+    (a, b, h), = ALL[pid]["match"](toks)
+    s = build.to_sentence(0, a, b, h, {0: dict(ja=sentence, en="", owner="")}, {0: toks})
+    assert sentence[slice(*s["cloze"])] == blank
+
+
 def _span(ja, blank):
     ts = tokenize(ja)
     start = ja.rindex(blank)

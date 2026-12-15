@@ -443,8 +443,19 @@ def hint_verb(ts, a, b, h, owned):
     return "".join(t.s for t in stem) + base, "".join(t.kana for t in stem) + base_kana, a
 
 
+def whole_word_end(ts, b):
+    """A blank can't stop on a contracted stem (掘りぬい|て, 居づらかっ|た): the た / て that
+    goes with it joins the blank."""
+    if 0 < b < len(ts) and "音便" in ts[b - 1].cf:
+        t = ts[b]
+        if (t.p1 == "助動詞" and t.lemma == "た") or (t.p1 == "助詞" and t.lemma in ("て", "たり")):
+            return b + 1
+    return b
+
+
 def to_sentence(sid, a, b, h, cands, toks, owned=frozenset()):
     ts = toks[sid]
+    b = whole_word_end(ts, b)
     hint = None
     if h is not None and h >= a:
         got = hint_verb(ts, a, b, h, owned)
