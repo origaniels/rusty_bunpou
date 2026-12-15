@@ -374,6 +374,75 @@ def test_similar_points_now_give_a_nuance_hint():
     assert alts("koto_wa_nai", "二度と彼に会うことはない。", "ことはない") == [], "never: not までもない"
 
 
+def test_second_pass_groups_and_their_limits():
+    from alternatives import alternatives
+
+    def alts(pid, ja, blank, kana=None):
+        ts, a, b = _span(ja, blank)
+        return alternatives(pid, kana or blank, ts, a, b, {kana or blank})
+
+    # just did
+    assert alts("tabakari", "日本に来たばかりです。", "ばかりです") == ["ところです"]
+    assert alts("tokoro_da", "今、家に着いたところです。", "ところです") == ["ばかりです"]
+    assert alts("tokoro_da", "これから出かけるところだ。", "ところだ") == [], "about to: not ばかり"
+    assert alts("tabakari", "生まれたばかりの赤ちゃん。", "ばかり") == [], "ところの is wrong"
+    # start to; 思い出す is "remember", not "start"
+    assert alts("hajimeru", "雨が降り始めた。", "降り始めた", "ふりはじめた") == ["ふりだした"]
+    assert alts("dasu", "赤ちゃんが泣き出した。", "泣き出した", "なきだした") == ["なきはじめた"]
+    assert alts("dasu", "昔のことを思い出した。", "思い出した", "おもいだした") == []
+    # one way: 際 → とき, never とき → 際 (子供の際 is wrong)
+    assert alts("sai", "お降りの際は、足元にご注意ください。", "際は", "さいは") == ["ときは"]
+    assert alts("toki", "子供の時は、よく遊んだ。", "時は", "ときは") == []
+    assert alts("dake_atte", "プロだけあって、上手だ。", "だけあって") == ["だけに"]
+    assert alts("dake_ni", "期待していただけに、がっかりした。", "だけに") == []
+    # after a noun; 兼ねている is "also serves as"; 帰りがてら is a verb stem
+    assert alts("gatera", "散歩がてら、本屋に寄った。", "がてら") == ["かたがた", "をかねて"]
+    assert alts("wo_kanete", "この部屋は書斎を兼ねている。", "を兼ね", "をかね") == []
+    assert alts("gatera", "仕事から帰りがてらスーパーに行ってきた。", "がてら") == []
+    assert alts("no_itari", "お目にかかれて光栄の至りです。", "の至り", "のいたり") == ["のきわみ"]
+    assert alts("no_itari", "若気の至りだった。", "の至り", "のいたり") == [], "a set phrase"
+    assert alts("no_kiwami", "贅沢の極みだ。", "の極み", "のきわみ") == [], "贅沢の至り is odd"
+    assert alts("made_mo_nai", "わざわざ行くまでもない。", "までもない") == ["ことはない"]
+    assert alts("made_mo_nai", "言うまでもない。", "までもない") == [], "needless to say: a set phrase"
+    assert alts("koto_wa_nai", "心配することはない。", "ことはない") == [], "ことはない is also 'never': one way"
+    assert alts("tsumori", "来年日本へ行くつもりです。", "つもりです") == ["よていです"]
+    assert alts("tsumori", "冗談のつもりだった。", "つもりだった") == [], "冗談の予定 is wrong"
+    assert alts("mono_wo", "言ってくれれば手伝ったものを。", "ものを") == ["のに"]
+    assert "ものを" in alts("noni", "言ってくれればよかったのに。", "のに"), "a regret after 〜ば"
+    assert "ものを" not in alts("noni", "知っているのに教えてくれない。", "のに")
+    assert alts("mono_wo", "分かっていようものを。", "ものを") == [], "ようのに is wrong"
+    assert alts("gatai", "信じがたい話だ。", "信じがたい", "しんじがたい") == ["しんじにくい", "しんじづらい"]
+    assert alts("gatai", "満足すべきものとは言いがたい。", "言いがたい", "いいがたい") == [], "a set phrase"
+    # the verb goes back to its dictionary form, the tense and politeness stay
+    assert alts("zaru_wo_enai", "私はそこで働かざるをえなかった。", "働かざるをえなかった", "はたらかざるをえなかった") == [
+        "はたらくしかなかった", "はたらくほかなかった"]
+    assert alts("zaru_wo_enai", "試合を中止せざるを得ない。", "中止せざるを得ない", "ちゅうしせざるをえない") == [
+        "ちゅうしするしかない", "ちゅうしするほかない"]
+    assert alts("zaru_wo_enai", "あきらめざるをえなかった。", "あきらめざるをえなかった")[0] == "あきらめるしかなかった"
+    # a time: ごろ ↔ ぐらい; a length or 子供のころ: no; 3時ほど is wrong
+    assert alts("goro", "３時ごろに来てください。", "ごろ") == ["ぐらい", "くらい"]
+    assert alts("goro", "子供のころ、よく泳いだ。", "ころ") == []
+    assert alts("gurai", "３時ぐらいに来て。", "ぐらい") == ["ごろ", "ころ"]
+    assert alts("gurai", "３時間ぐらいかかる。", "ぐらい") == ["ほど"]
+    assert alts("to_tomo_ni", "年を取るとともに、体が弱くなる。", "とともに") == ["につれて", "にしたがって", "にともなって"]
+    assert alts("to_tomo_ni", "友達とともに旅行した。", "とともに") == [], "together with"
+    assert "とともに" in alts("ni_tsurete", "時間がたつにつれて、忘れていく。", "につれて")
+    assert alts("ni_hikikae", "兄にひきかえ、弟は真面目だ。", "にひきかえ") == ["にたいして"]
+    assert alts("ni_taishite", "先生に対して失礼だ。", "に対して", "にたいして") == [], "toward"
+    assert alts("igai", "日曜日以外は休みです。", "以外は", "いがいは") == ["をのぞいては", "をのぞいて"]
+    assert alts("igai", "これ以外の方法はない。", "以外", "いがい") == [], "を除いての is wrong"
+    assert alts("mono_dakara", "静かなものだから、眠ってしまった。", "ものだから") == ["ので"], "静かなから is wrong"
+    assert "ものだから" not in alts("kara_because", "寒いから窓を閉めて。", "から"), "not before a request"
+    assert alts("bakari_only", "彼は肉ばかり食べる。", "ばかり") == ["だけ"]
+    assert alts("dake", "一つだけください。", "だけ") == [], "一つばかり is 'about one'"
+    assert alts("ge", "彼女は悲しげに笑った。", "悲しげに", "かなしげに") == ["かなしそうに"]
+    assert alts("sou_look", "彼女は若そうに見える。", "若そう", "わかそう") == [], "若げ is wrong"
+    assert alts("sou_look", "雨が降りそうだ。", "降りそう", "ふりそう") == [], "a verb: no げ"
+    assert alts("osore_ga_aru", "台風が来るおそれがある。", "おそれがある") == ["かもしれない"]
+    assert alts("osore_ga_aru", "台風のおそれがある。", "おそれがある") == [], "台風のかもしれない is wrong"
+    assert "おそれがある" not in alts("kamoshirenai", "明日は晴れるかもしれない。", "かもしれない"), "good news"
+
+
 def test_other_forms_of_the_same_point():
     import forms
     assert forms.variants("wo_kikkake_ni", ["を契機に", "をけいきに"]) == [

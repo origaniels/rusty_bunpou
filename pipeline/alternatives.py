@@ -64,6 +64,29 @@ def _mitai_after(prev: Tok | None) -> bool:
     return bool(prev) and prev.s not in ("の", "な") and prev.p1 in ("動詞", "形容詞", "助動詞", "名詞", "代名詞", "形状詞")
 
 
+def _after_ta(prev: Tok | None) -> bool:
+    # right after the past (食べたところだ: just did)
+    return bool(prev) and prev.p1 == "助動詞" and prev.lemma == "た"
+
+
+def _plan_after(prev: Tok | None) -> bool:
+    # after a verb, not after the past (行ったつもり: "as if I had gone") nor a noun (冗談のつもり)
+    return bool(prev) and prev.p1 in ("動詞", "助動詞") and prev.lemma != "た"
+
+
+def _not_after_ta(prev: Tok | None) -> bool:
+    return not (prev and prev.p1 == "助動詞" and prev.lemma == "た")
+
+
+def _not_after_no(prev: Tok | None) -> bool:
+    return not (prev and prev.s == "の")
+
+
+def _plain_before(prev: Tok | None) -> bool:
+    # a plain verb or adjective, or な (遅れたものだから, 静かなものだから)
+    return bool(prev) and (prev.p1 in ("動詞", "助動詞", "形容詞") or prev.s == "な")
+
+
 # group -> [(point id, [(ending, key)], after)]
 GROUPS: list[list[tuple[str, list[tuple[str, str]], object]]] = [
     [  # giving a reason
@@ -242,10 +265,6 @@ GROUPS: list[list[tuple[str, list[tuple[str, str]], object]]] = [
         ("koto_naku", [("ことなく", "")], _verb_before),
         ("koto_nashi_ni", [("ことなしに", "")], _verb_before),
     ],
-    [  # hard to do
-        ("nikui", [("にくい", "i"), ("にくく", "ku"), ("にくかった", "katta")], _verb_before),
-        ("zurai", [("づらい", "i"), ("づらく", "ku"), ("づらかった", "katta")], _verb_before),
-    ],
     [  # as soon as
         ("ya_ina_ya", [("やいなや", "")], _verb_before),
         ("ga_hayai_ka", [("がはやいか", "")], _verb_before),
@@ -263,7 +282,124 @@ GROUPS: list[list[tuple[str, list[tuple[str, str]], object]]] = [
         ("ni_atai_suru", [("にあたいする", "")], _any),
         ("ni_taru", [("にたる", "")], _any),
     ],
+    # ---- groups added in the second pass; some only work one way (see _swap_ok)
+    [  # just did
+        ("tabakari", [("ばかりでした", POLITE_PAST), ("ばかりだった", PAST), ("ばかりです", POLITE), ("ばかりだ", PLAIN),
+                      ("ばかり", "bare")], _after_ta),
+        ("tokoro_da", [("ところでした", POLITE_PAST), ("ところだった", PAST), ("ところです", POLITE), ("ところだ", PLAIN),
+                       ("ところ", "bare")], _after_ta),
+    ],
+    [  # start to (only some verbs take 出す: see _context_ok)
+        ("hajimeru", [("はじめました", "mashita"), ("はじめます", "masu"), ("はじめたら", "tara"), ("はじめた", "ta"),
+                      ("はじめて", "te"), ("はじめる", "ru"), ("はじめ", "stem")], _verb_before),
+        ("dasu", [("だしました", "mashita"), ("だします", "masu"), ("だしたら", "tara"), ("だした", "ta"),
+                  ("だして", "te"), ("だす", "ru"), ("だし", "stem")], _verb_before),
+    ],
+    [  # when, on the occasion (際 is formal and only for events: one way)
+        ("sai", [("さいには", "niwa"), ("さいに", "ni"), ("さいは", "wa"), ("さい", "bare")], _any),
+        ("toki", [("ときには", "niwa"), ("ときに", "ni"), ("ときは", "wa"), ("とき", "bare")], _any),
+    ],
+    [  # as you'd expect from (だけに also "all the more because": one way)
+        ("dake_atte", [("だけあって", "")], _any),
+        ("dake_ni", [("だけに", "")], _any),
+    ],
+    [  # doing one thing while also doing another (after a noun)
+        ("gatera", [("がてら", "te")], _noun_before),
+        ("katagata", [("かたがた", "te")], _noun_before),
+        ("wo_kanete", [("をかねて", "te"), ("をかね", "ren"), ("をかねた", "ta")], _noun_before),
+    ],
+    [  # the height of
+        ("no_itari", [("のいたり", "")], _noun_before),
+        ("no_kiwami", [("のきわみ", "")], _noun_before),
+    ],
+    [  # there's no need to
+        ("made_mo_nai", [("までもありません", POLITE), ("までもない", PLAIN)], _not_after_ta),
+        ("koto_wa_nai", [("ことはありません", POLITE), ("ことはない", PLAIN)], _not_after_ta),
+    ],
+    [  # plan to
+        ("tsumori", [("つもりでした", POLITE_PAST), ("つもりだった", PAST), ("つもりです", POLITE), ("つもりだ", PLAIN),
+                     ("つもり", "bare")], _plan_after),
+        ("yotei", [("よていでした", POLITE_PAST), ("よていだった", PAST), ("よていです", POLITE), ("よていだ", PLAIN),
+                   ("よてい", "bare")], _plan_after),
+    ],
+    [  # taking into account → based on (小説をもとに is not 小説を踏まえて: one way)
+        ("wo_fumaete", [("をふまえて", "te"), ("をふまえ", "ren"), ("をふまえた", "ta")], _any),
+        ("ni_motozuite", [("にもとづいて", "te"), ("にもとづいた", "ta")], _any),
+        ("wo_moto_ni", [("をもとにして", "te"), ("をもとに", "te"), ("をもとにした", "ta")], _any),
+    ],
+    [  # if only, regret (のに → ものを only after 〜ば: see _swap_ok)
+        ("mono_wo", [("ものを", "")], _plain_before),
+        ("noni", [("のに", "")], _noni_after),
+    ],
+    [  # hard to (がたい is about what you can't bring yourself to do: one way)
+        ("gatai", [("がたかった", "katta"), ("がたく", "ku"), ("がたい", "i")], _verb_before),
+        ("nikui", [("にくかった", "katta"), ("にくく", "ku"), ("にくい", "i")], _verb_before),
+        ("zurai", [("づらかった", "katta"), ("づらく", "ku"), ("づらい", "i")], _verb_before),
+    ],
+    [  # have no choice but to (ざるを得ない → しかない: the verb changes, see alternatives())
+        ("zaru_wo_enai", [("ざるをえませんでした", POLITE_PAST), ("ざるをえなかった", PAST), ("ざるをえません", POLITE),
+                          ("ざるをえない", PLAIN)], _any),
+        ("shika_nai", [("しかありませんでした", POLITE_PAST), ("しかなかった", PAST), ("しかありません", POLITE),
+                       ("しかない", PLAIN)], _verb_before),
+        ("hoka_nai", [("ほかありませんでした", POLITE_PAST), ("ほかなかった", PAST), ("ほかありません", POLITE),
+                      ("ほかない", PLAIN)], _verb_before),
+    ],
+    [  # around (a time): ごろ only for a point in time
+        ("goro", [("ごろ", ""), ("ころ", "")], _any),
+        ("gurai", [("ぐらい", ""), ("くらい", "")], _any),
+    ],
+    [  # as (gradually): とともに only for change (see _context_ok)
+        ("to_tomo_ni", [("とともに", "")], _any),
+        ("ni_tsurete", [("につれて", "")], _any),
+        ("ni_shitagatte", [("にしたがって", "")], _any),
+        ("ni_tomonatte", [("にともなって", "")], _any),
+    ],
+    [  # in contrast to (に対して is also "toward": one way)
+        ("ni_hikikae", [("にひきかえ", "")], _noun_before),
+        ("ni_taishite", [("にたいして", "")], _noun_before),
+    ],
+    [  # except
+        ("wo_nozoite", [("をのぞいては", "wa"), ("をのぞいて", "")], _noun_before),
+        ("igai", [("いがいは", "wa"), ("いがい", "")], _noun_before),
+    ],
+    [  # because, as an excuse (not before a request: one way)
+        ("mono_dakara", [("ものだから", ""), ("もんだから", ""), ("もので", "")], _plain_before),
+        ("kara_because", [("から", "")], _not_after_na),
+        ("node", [("ので", "")], _not_after_da),
+    ],
+    [  # nothing but → only (だけ ≠ ばかり the other way: 一つばかり is "about one")
+        ("bakari_only", [("ばかり", "")], _any),
+        ("dake", [("だけ", "")], _any),
+    ],
+    [  # looking (feelings on the outside)
+        ("ge", [("げな", "na"), ("げに", "ni"), ("げだ", "da"), ("げ", "bare")], _any),
+        ("sou_look", [("そうな", "na"), ("そうに", "ni"), ("そうだ", "da"), ("そう", "bare")], _any),
+    ],
+    [  # a risk → maybe (かもしれない isn't always bad news: one way)
+        ("osore_ga_aru", [("おそれがありました", POLITE_PAST), ("おそれがあった", PAST), ("おそれがあります", POLITE),
+                          ("おそれがある", PLAIN)], _any),
+        ("kamoshirenai", [("かもしれませんでした", POLITE_PAST), ("かもしれなかった", PAST), ("かもしれません", POLITE),
+                          ("かもしれない", PLAIN)], _not_after_no),
+    ],
 ]
+
+# only one way: typing the second where the first is expected gets the hint, never the reverse
+ONE_WAY = {("sai", "toki"), ("dake_atte", "dake_ni"), ("gatai", "nikui"), ("gatai", "zurai"),
+           ("zaru_wo_enai", "shika_nai"), ("zaru_wo_enai", "hoka_nai"), ("ni_hikikae", "ni_taishite"),
+           ("mono_dakara", "kara_because"), ("mono_dakara", "node"), ("bakari_only", "dake"),
+           ("osore_ga_aru", "kamoshirenai"), ("no_itari", "no_kiwami"), ("made_mo_nai", "koto_wa_nai"),
+           ("wo_fumaete", "ni_motozuite"), ("wo_fumaete", "wo_moto_ni")}
+
+# 出す after these is "out" (思い出す, 逃げ出す), not "start"
+DASU_OUT = {"おもい", "にげ", "ぬけ", "とび", "おい", "よび", "さし", "もち", "とり", "つれ", "かし", "ぬき", "いい", "ひき",
+            "おし", "なげ", "ほうり", "はき", "つくり", "うみ", "みいだ", "さがし", "おもいだし"}
+# がたい words that are set phrases (言いがたい "can hardly be called", 耐えがたい, 筆舌に尽くしがたい)
+GATAI_SET = {"いい", "たえ", "つくし"}
+# な-adjectives that take げ (most げ words are しい-adjectives: 悲しげ, 楽しげ)
+GE_NA = {"ふあん", "じまん", "とくい", "まんぞく", "ふまん", "しんぱい", "たいくつ", "ふしん", "いぶかし"}
+# verbs of change that とともに can follow in the sense "as"
+CHANGE_VERBS = {"増える", "減る", "なる", "成る", "進む", "上がる", "下がる", "経つ", "変わる", "衰える", "伸びる", "育つ",
+                "広がる", "高まる", "深まる", "近づく", "老いる", "取る"}
 
 # nouns of gradual change: X に伴って / につれて / にしたがって all work after them (after other nouns
 # にしたがって means "obeying" and に伴って "along with": no swap)
@@ -478,6 +614,69 @@ NUANCE = {
                       "rapporter ce qu'on a entendu, un peu soutenu (nouvelles, messages)"),
     "wo_megutte": ("\"over, around\" an issue people argue about",
                    "« autour de » une question qui fait débat"),
+    # second pass
+    "tabakari": ("\"only just\": it feels recent to the speaker, even if some time has passed",
+                 "« venir juste de » : ça paraît récent à celui qui parle, même si du temps a passé"),
+    "tokoro_da": ("the very moment: it has literally just happened",
+                  "le moment même : ça vient tout juste de se passer"),
+    "hajimeru": ("the neutral \"start to\", for anything, on purpose or not",
+                 "le « commencer à » neutre, pour tout, voulu ou non"),
+    "dasu": ("a sudden start, something that bursts out (crying, laughing, rain)",
+             "un début soudain, quelque chose qui éclate (pleurs, rires, pluie)"),
+    "sai": ("the formal \"when\", for an occasion or event (notices, announcements)",
+            "le « lors de » soutenu, pour une occasion ou un événement (avis, annonces)"),
+    "toki": ("the everyday \"when\"",
+             "le « quand » de tous les jours"),
+    "dake_atte": ("\"as you'd expect from\": praise that matches what X is",
+                  "« comme on peut s'y attendre de » : un éloge qui va avec ce qu'est X"),
+    "dake_ni": ("\"all the more because\", the result follows (good or bad)",
+                "« d'autant plus que », la suite en découle (en bien ou en mal)"),
+    "gatera": ("\"while at it\": one outing serves another purpose too (casual)",
+               "« au passage » : une sortie sert aussi à autre chose (courant)"),
+    "katagata": ("\"while also\": formal, mostly greetings, thanks and visits",
+                 "« en même temps que » : soutenu, surtout salutations, remerciements, visites"),
+    "wo_kanete": ("\"also serving as\": one thing with two purposes",
+                  "« qui sert aussi de » : une chose, deux buts"),
+    "no_itari": ("the height of a feeling, polite and set (honour, gratitude, embarrassment)",
+                 "le comble d'un sentiment, poli et figé (honneur, gratitude, embarras)"),
+    "no_kiwami": ("the extreme, the very limit of something",
+                  "l'extrême, la limite même de quelque chose"),
+    "made_mo_nai": ("\"it goes without (saying / doing)\": it's too obvious to bother",
+                    "« inutile de » : c'est trop évident pour s'en donner la peine"),
+    "koto_wa_nai": ("\"there's no need to\", often to reassure someone",
+                    "« pas besoin de », souvent pour rassurer"),
+    "tsumori": ("your own intention, what you mean to do",
+                "son intention, ce qu'on compte faire"),
+    "yotei": ("a plan or schedule that's been set",
+              "un programme ou un emploi du temps fixé"),
+    "wo_fumaete": ("\"taking into account\": building on what came before",
+                   "« en tenant compte de » : en s'appuyant sur ce qui précède"),
+    "mono_wo": ("regret about what could have been, literary (\"if only ...\")",
+                "le regret de ce qui aurait pu être, littéraire (« si seulement… »)"),
+    "gatai": ("hard to bring yourself to: hard to accept, believe or forget",
+              "difficile à se résoudre à : dur à accepter, à croire, à oublier"),
+    "zaru_wo_enai": ("being forced by circumstances, against your will (formal)",
+                     "être contraint par les circonstances, à contrecœur (soutenu)"),
+    "goro": ("\"around\" a point in time",
+             "« vers » un moment précis"),
+    "to_tomo_ni": ("\"together with, as\": two things going along together (formal)",
+                   "« en même temps que, avec » : deux choses qui vont ensemble (soutenu)"),
+    "ni_hikikae": ("a contrast that judges: one is good, the other isn't",
+                   "un contraste qui juge : l'un est bien, l'autre non"),
+    "wo_nozoite": ("\"except\", a bit formal: takes X out of the group",
+                   "« à l'exception de », un peu soutenu : on retire X du groupe"),
+    "igai": ("\"other than\", everyday",
+             "« à part », courant"),
+    "mono_dakara": ("an excuse: explaining why it couldn't be helped",
+                    "une excuse : expliquer pourquoi on n'y pouvait rien"),
+    "bakari_only": ("\"nothing but\", too much of the same, often a complaint",
+                    "« rien que », toujours la même chose, souvent une plainte"),
+    "ge": ("written style: someone looks that way from the outside",
+           "style écrit : quelqu'un a l'air ainsi, vu de l'extérieur"),
+    "sou_look": ("the everyday \"looks\": how it seems at a glance",
+                 "le « avoir l'air » courant : comme ça paraît au premier coup d'œil"),
+    "osore_ga_aru": ("a risk of something bad, formal (news, warnings)",
+                     "un risque de quelque chose de mauvais, soutenu (infos, avertissements)"),
 }
 
 
@@ -520,8 +719,15 @@ def alternatives(pid: str, answer_kana: str, ts: list[Tok], a: int, b: int, acce
             # まるで goes with ようだ / みたい, not らしい
             if other == "rashii" and "まるで" in text:
                 continue
-            if not _swap_ok(pid, other, stem, prev, nxt, ts, b):
+            if (other, pid) in ONE_WAY:
                 continue
+            if not _swap_ok(pid, other, stem, prev, nxt, ts, a, b):
+                continue
+            base = stem
+            if pid == "zaru_wo_enai":  # 行かざるを得ない → 行くしかない: the verb's dictionary form
+                base = _dictionary_form(stem, ts, a, b)
+                if not base:
+                    continue
             if {pid, other} == {"naide", "zu_ni"}:
                 alt = _without(answer_kana, to_zu=(other == "zu_ni"))
                 if alt and alt not in accepted and alt not in out:
@@ -532,7 +738,7 @@ def alternatives(pid: str, answer_kana: str, ts: list[Tok], a: int, b: int, acce
                     continue
                 if ending[1] and k and k != ending[1]:
                     continue
-                alt = stem + e
+                alt = base + e
                 if alt not in accepted and alt not in out:
                     out.append(alt)
     return out
@@ -559,6 +765,22 @@ def _context_ok(pid: str, ending: str, stem: str, ts: list[Tok], a: int, b: int,
     # 一方である (keeps ...ing) is another point
     if pid == "ippou" and b < len(ts) and ts[b].lemma in ("ある", "有る"):
         return False
+    # 出す as "out": 思い出す, 逃げ出す (a verb of its own, not "start")
+    if pid == "dasu" and (stem.endswith(tuple(DASU_OUT)) or (b < len(ts) and ts[b].s.startswith("っ"))):
+        return False
+    # 兼ねている: "serves also as", not a purpose
+    if pid == "wo_kanete" and any(t.lemma in ("居る", "いる") for t in ts[b:b + 2]):
+        return False
+    # ことはない as "never" (二度と会うことはない), not "no need"
+    if pid in ("koto_wa_nai", "made_mo_nai") and any(w in text for w in ("二度と", "決して", "けっして", "めったに")):
+        return False
+    # 若気の至り: a set phrase
+    if pid == "no_itari" and a > 0 and ts[a - 1].s == "若気":
+        return False
+    # とともに as "as (it changes)": after a noun or a verb of change only, not "together with"
+    if pid == "to_tomo_ni" and not (a > 0 and (ts[a - 1].s in CHANGE_NOUNS or ts[a - 1].lemma in CHANGE_VERBS
+                                               or (a > 1 and ts[a - 1].p1 == "助動詞" and ts[a - 2].lemma in CHANGE_VERBS))):
+        return False
     # sentence-final ないで (please don't): a request, ずに can't
     if pid == "naide" and (b >= len(ts) or ts[b].s in ("。", "！", "!", "？", "?", "ね", "よ")):
         return False
@@ -568,8 +790,58 @@ def _context_ok(pid: str, ending: str, stem: str, ts: list[Tok], a: int, b: int,
     return True
 
 
-def _swap_ok(pid: str, other: str, stem: str, prev: Tok | None, nxt: Tok | None, ts: list[Tok], b: int) -> bool:
+def _dictionary_form(stem: str, ts: list[Tok], a: int, b: int) -> str:
+    """The kana before ざる (行か, せ, 受け) back to the dictionary form (行く, する, 受ける), from the
+    verb token just before ざる."""
+    for j in range(a, b - 1):
+        if ts[j].p1 == "動詞" and ts[j + 1].s == "ざる" and stem.endswith(ts[j].kana) and ts[j].base_kana:
+            return stem[: len(stem) - len(ts[j].kana)] + ts[j].base_kana
+    return ""
+
+
+def _swap_ok(pid: str, other: str, stem: str, prev: Tok | None, nxt: Tok | None, ts: list[Tok], a: int, b: int) -> bool:
     """Whether `other` can replace `pid` here (rules beyond the token before the blank)."""
+    end = nxt is None or nxt.s in ("。", "！", "!", "…", "？", "?")
+    # 来たところの人 doesn't work like 来たばかりの人
+    if other == "tokoro_da" and nxt is not None and nxt.s in ("の", "な", "で"):
+        return False
+    # 出す as "out" (思い出す, 逃げ出す), 言い出しっぺ
+    if other == "dasu" and (stem in DASU_OUT or stem.endswith("だし") or (nxt is not None and nxt.s.startswith("っ"))):
+        return False
+    # 光栄の至りです, 贅沢の極みだ: as the predicate only (の極みに達する isn't 至り)
+    if other in ("no_itari", "no_kiwami") and not (nxt is not None and (nxt.p1 == "助動詞" or nxt.s == "で")):
+        return False
+    # 言うまでもない is a set phrase ("needless to say"); 言うことはない means "nothing to say"
+    if other == "koto_wa_nai" and prev is not None and prev.lemma in ("言う", "云う"):
+        return False
+    # のに → ものを: only a regret at the end, after 〜ば (言えばいいものを)
+    if other == "mono_wo" and not (end and any(t.s in ("ば", "れば", "たら") for t in ts[:a])):
+        return False
+    # 以外の / 以外に: を除いて can't take the particle
+    if other == "wo_nozoite" and nxt is not None and nxt.s in ("の", "に", "で", "も"):
+        return False
+    # 3時ほど is wrong: a clock time takes ぐらい / ごろ
+    if other == "hodo" and prev is not None and prev.s.endswith("時") and prev.s != "時間":
+        return False
+    # ぐらい → ごろ: a clock time (3時ごろ), not a length (3時間ぐらい)
+    if other == "goro" and not (prev is not None and prev.s.endswith("時") and prev.s != "時間"):
+        return False
+    # ごろ → ぐらい: a time (3時, 5月, 2010年), not 子供のころ
+    if other == "gurai" and pid == "goro" and not (prev is not None and (prev.s[-1:] in ("時", "分", "日", "月", "年", "週")
+                                                                          or prev.p2 == "数詞")):
+        return False
+    # げ: feelings (悲しげ, 不安げ), not 若げ / 強げ, nor なさげ / よさげ (slang)
+    if other == "ge" and not (ts[a].p1 in ("形容詞", "形状詞") and (stem.endswith("し") or stem in GE_NA)):
+        return False
+    # がたい → にくい: not in set phrases
+    if pid == "gatai" and stem in GATAI_SET:
+        return False
+    # がてら after a verb stem (帰りがてら): かたがた / を兼ねて take a noun
+    if pid == "gatera" and prev is not None and prev.s[-1:] in "いきしちにひみりぎじびぴ":
+        return False
+    # ものを → のに: not after the volitional (分かっていようものを)
+    if other == "noni" and prev is not None and (prev.lemma in ("う", "よう") or prev.cf.startswith("意志推量形")):
+        return False
     # まみれ only for something smeared on you (mud, sweat, blood), not mistakes or problems
     if other == "mamire":
         noun = stem or (prev.s if prev else "")
