@@ -101,7 +101,7 @@ fn start_level_defaults_to_n5_and_round_trips() {
 
 #[test]
 fn unreadable_progress_is_kept_aside_not_overwritten() {
-    let path = tmp("corrupt");
+    let path = tmp("kept-aside");
     std::fs::write(&path, "{ not json").unwrap();
     let mut p = Progress::load(&path);
     assert!(p.cards.is_empty());
@@ -112,7 +112,7 @@ fn unreadable_progress_is_kept_aside_not_overwritten() {
     p.save();
     assert_eq!(std::fs::read_to_string(&bad).unwrap(), "{ not json", "saving doesn't touch it");
     // a missing file is just a fresh start, nothing to keep
-    let fresh = tmp("missing");
+    let fresh = tmp("kept-aside-missing");
     let _ = std::fs::remove_file(&fresh);
     Progress::load(&fresh);
     let mut b = fresh.as_os_str().to_owned();
